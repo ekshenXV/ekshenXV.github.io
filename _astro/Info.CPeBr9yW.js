@@ -1,0 +1,22 @@
+import{S as t,l as s}from"./app.8ySn1L4n.js";import{P as g,T as h,M as v}from"./Meta.BG7jecb1.js";import{M as p}from"./MediaMesh.DJliB7zY.js";import{G as d}from"./three.core.Cn6S0SYU.js";import"./Layout.astro_astro_type_script_index_0_lang.BYGFA18R.js";import"./vertex.DOAw2tRu.js";import"./video.BlQOh9uf.js";var y=`uniform float uMode;
+uniform float uScale;
+uniform float uCurveStrength;
+
+varying vec2 vUv;
+
+void main() {
+    vUv = uv;
+
+    vec3 pos = position;
+
+    float mode = 1.0 - uMode;
+
+    pos.xy *= mix(1.0, uScale, mode);
+
+    
+    vec2 ndc = (uv - 0.5) * 2.0;
+    float r2 = dot(ndc, ndc);
+    pos.z -= r2 * uCurveStrength * mode;   
+
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+}`;class x extends p{constructor(o){super(o),this.scene=null,this.uniforms.uMode=t.W.uniforms.uMode,this.uniforms.uScale={value:t.isTouch?0:1},this.uniforms.uCurveStrength={value:t.isTouch?0:3.5},this.geometry=t.W.mediaGeometry,this.vertexShader=y,this.group=new d,this.groupPivot=new d,this.group.add(this.groupPivot),this.backState={rotationX:.018,rotationY:-.42,rotationZ:0,positionX:-18,positionY:3,positionZ:0},this.mouseOffset={rotX:0,rotY:0},this.mouseTarget={rotX:0,rotY:0},this.modeT=1,this.initControls()}onCreated(){super.onCreated(),this.group.add(this.mesh),t.W.images.scene.add(this.group)}initControls(){if(!t.W.gui)return;const o=t.W.gui.addFolder("Info Image"),e=this.backState;o.add(e,"rotationX",-Math.PI,Math.PI,.01).name("rot x"),o.add(e,"rotationY",-Math.PI,Math.PI,.01).name("rot y"),o.add(e,"rotationZ",-Math.PI,Math.PI,.01).name("rot z"),o.add(e,"positionX",-50,50,.1).name("pos x"),o.add(e,"positionY",-50,50,.1).name("pos y"),o.add(e,"positionZ",-100,20,.1).name("pos z"),o.add(this.uniforms.uCurveStrength,"value",0,5,.01).name("curve"),o.add(this.uniforms.uScale,"value",.1,3).name("scale")}updateGroup(){const o=t.W.uniforms.uMode.value;this.modeT=s(this.modeT,o,.06);const e=this.modeT,i=1-e,r=this.backState;this.mouseTarget.rotX=-t.mouseN.y*.05,this.mouseTarget.rotY=-t.mouseN.x*.1,this.mouseOffset.rotX=s(this.mouseOffset.rotX,this.mouseTarget.rotX,.03),this.mouseOffset.rotY=s(this.mouseOffset.rotY,this.mouseTarget.rotY,.03);const{widthAtZ:a,heightAtZ:n}=t.W,u=this.bounds.width/t.width*a,l=this.bounds.height/t.height*n,c=this.bounds.left/t.width*a-a/2+u/2,f=-(this.bounds.top/t.height*n-n/2)-l/2;this.group.position.x=c+s(r.positionX,0,e),this.group.position.y=f+s(r.positionY,0,e),this.group.position.z=s(r.positionZ,0,e),this.mesh.position.set(0,0,0),this.group.rotation.x=s(r.rotationX,0,e)+this.mouseOffset.rotX*i,this.group.rotation.y=s(r.rotationY,0,e)+this.mouseOffset.rotY*i,this.group.rotation.z=s(r.rotationZ,0,e)}resize(){super.resize()}loop(){super.loop(),t.isTouch||this.updateGroup()}destroy(){t.W.images.scene.remove(this.group),super.destroy()}}class C extends g{constructor(o){super(o)}init(){super.init(),t.W.uniforms.uIsInfo.value=1;const o=this.el.querySelector(".title");this.title=this.initComponent(h,{el:o,isTitle:!0}),this.text=this.initComponent(h,{el:this.el.querySelector(".text-wrapper .text:nth-child(1)")}),this.text2=this.initComponent(h,{el:this.el.querySelector(".text-wrapper .text:nth-child(2)")}),this.text3=this.initComponent(h,{el:this.el.querySelector(".text-wrapper .text:nth-child(3)")});const e=this.el.querySelector(".media-wrapper");this.rafi=this.initComponent(t.isTouch?p:x,{el:e,object:t.media.rafi.info,offsetOnLoad:!0}),this.metas=[],this.el.querySelectorAll(".metas .meta").forEach(i=>{this.metas.push(this.initComponent(v,{el:i}))}),this.tl.add(()=>{this.title.tl.play()},0),this.tl.add(()=>{this.logo.tl.play()},.4),this.back&&(this.tl.add(()=>{this.back?.tl.play()},.5),this.tl.add(()=>{this.backArrow?.tl.play()},.52)),this.tl.to(this.rafi.uniforms.uOffsetY,{value:0,ease:"expo.out",duration:1.8},t.isBackMode?.1:.2),this.tl.add(()=>{this.navTl.play()},.4),this.tl.add(()=>{this.text.tl.play()},.2),this.tl.add(()=>{this.text2.tl.play()},.35),this.tl.add(()=>{this.text3.tl.play()},.5),this.metas.forEach((i,r)=>{const a=r*.1;this.tl.add(()=>{i.label.tl.play()},.35+a),i.texts.forEach((n,u)=>{const l=u*.07;this.tl.add(()=>{n.tl.play()},.42+a+l)})}),this.tl.add(()=>{t.scroll.lenis.start()},.45),this.resolveReady?.()}mousemove(o){super.mousemove()}resize(){super.resize()}loop(o){super.loop(o),t.isBackMode&&t.W.images.dirty()}destroy(){t.W.uniforms.uIsInfo.value=0,super.destroy()}}export{C as default};
