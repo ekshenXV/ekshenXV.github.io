@@ -2,6 +2,7 @@
 // Sign-in = a fine-grained GitHub token that can only edit this one repository. Every save is one
 // commit to content/site.json (+ uploaded images in media-src/); GitHub Actions then builds and
 // publishes the site. Nothing is ever written anywhere except the repository.
+// UI rule: only the site's own design — no native dialogs, pickers, selects, tooltips or scrollbars.
 'use strict';
 const REPO = 'ekshenXV/ekshenXV.github.io';
 const OWNER = 'ekshenXV';
@@ -9,13 +10,15 @@ const BRANCH = 'main';
 const API = 'https://api.github.com';
 const IMG_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_IMG = 15 * 1024 * 1024;
+const SWATCHES = ['#8f8cf0', '#856ab5', '#4f9cf5', '#67adbf', '#5fd0b0', '#7fd47a', '#f2c66d', '#ff9a5c', '#ef7fb8', '#ffffff'];
+const SECTIONS = [['text', 'Описание'], ['shots', 'Скриншоты'], ['card', 'Карточка'], ['download', 'Скачивание'], ['settings', 'Настройки']];
 
 const S = {
   token: null, user: null,
-  content: null, loaded: '',          // working copy of site.json and its text as loaded/saved
-  uploads: new Map(),                 // repo path -> { b64, url }
-  urls: new Map(),                    // repo path -> object URL (images already in the repo)
-  tab: 'apps', sel: 0, latest: {}, busy: false,
+  content: null, loaded: '', base: null, // working copy of site.json, its saved text, its saved object
+  uploads: new Map(),                     // repo path -> { b64, url }
+  urls: new Map(),                        // repo path -> object URL (images already in the repo)
+  tab: 'apps', sel: 0, sec: 'text', latest: {}, busy: false,
 };
 
 // ---------- tiny DOM helper (text is always set as text, never as HTML)
@@ -40,6 +43,27 @@ function toast(msg) {
 }
 function setStatus(msg, cls) { const s = $('#status'); s.textContent = msg || ''; s.className = 'status' + (cls ? ' ' + cls : ''); }
 
+// ---------- site-style dialog (replaces alert / confirm / prompt)
+function dialog({ title, text, list, input, ok = 'Готово', cancel, danger }) {
+  return new Promise((resolve) => {
+    const prev = document.activeElement;
+    const field = input ? h('input', { type: 'text', value: input.value || '', placeholder: input.ph || '', spellcheck: false, autocomplete: 'off' }) : null;
+    const close = (v) => { wrap.classList.remove('show'); setTimeout(() => wrap.remove(), 260); document.removeEventListener('keydown', key); prev && prev.focus && prev.focus(); resolve(v); };
+    const okBtn = pill(ok, () => close(field ? field.value.trim() : true), { danger });
+    const key = (e) => { if (e.key === 'Escape') close(field ? null : false); if (e.key === 'Enter' && (field || !cancel)) { e.preventDefault(); okBtn.click(); } };
+    const wrap = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target === wrap) close(field ? null : false); } },
+      h('div', { class: 'dlg-box' },
+        title ? h('div', { class: 'label' }, title) : null,
+        text ? h('p', { class: 'dlg-text' }, text) : null,
+        list ? h('ul', { class: 'dlg-list' }, list.map((x) => h('li', {}, x))) : null,
+        field ? h('div', { class: 'f' }, field) : null,
+        h('div', { class: 'row', style: 'margin-top:3.2rem' }, okBtn, cancel ? txt(cancel, () => close(field ? null : false)) : null)));
+    document.body.append(wrap);
+    document.addEventListener('keydown', key);
+    requestAnimationFrame(() => { wrap.classList.add('show'); (field || okBtn).focus(); });
+  });
+}
+
 // ---------- GitHub API
 async function gh(path, opt = {}) {
   const res = await fetch(API + path, {
@@ -60,12 +84,59 @@ async function gh(path, opt = {}) {
 const enc = encodeURIComponent;
 const pathUrl = (p) => p.split('/').map(enc).join('/');
 
+// ---------- building blocks in the site's style
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function icon(kind) {
+  const d = { down: 'M4.35 0H5.65V6.86L8.42 4.09L9.34 5.01L5 9.35L0.66 5.01L1.58 4.09L4.35 6.86V0Z',
+    out: 'M0.909801 7.69602L0 6.78125L5.51349 1.25781H1.28764L1.29759 0H7.68608V6.39347H6.41832L6.42827 2.16761L0.909801 7.69602Z' }[kind];
+  const s = document.createElementNS(SVG_NS, 'svg'); s.setAttribute('viewBox', kind === 'out' ? '0 0 8 8' : '0 0 10 10'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); s.append(p);
+  return s;
+}
+function pill(label, onclick, opts = {}) { return h('button', { class: 'pill' + (opts.small ? ' small' : '') + (opts.danger ? ' danger' : ''), onclick, disabled: opts.disabled }, label, opts.icon ? icon(opts.icon) : null); }
+function txt(label, onclick, opts = {}) { return h('button', { class: 'txt' + (opts.danger ? ' danger' : '') + (opts.on ? ' on' : ''), onclick, disabled: opts.disabled, 'aria-label': opts.aria }, label); }
+// a choice of a few options, shown like the site's "EN RU" switch
+function seg(options, value, onchange) {
+  return h('div', { class: 'seg', role: 'radiogroup' }, options.map(([v, label]) =>
+    h('button', { class: 'txt' + (v === value ? ' on' : ''), role: 'radio', 'aria-checked': String(v === value), onclick: () => { if (v !== value) onchange(v); } }, label)));
+}
+function meta(label, value) { return h('div', { class: 'meta' }, h('div', { class: 'label' }, label), h('div', { class: 'val' }, value)); }
+function field(labelText, input, hint) { return h('div', { class: 'f' }, labelText ? h('label', {}, labelText) : null, input, hint ? h('div', { class: 'hint' }, hint) : null); }
+function grow(el) { const fit = () => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }; el.addEventListener('input', fit); requestAnimationFrame(fit); return el; }
+function text(obj, key, opts = {}) {
+  const el = h(opts.area ? 'textarea' : 'input', { ...(opts.area ? { rows: 2 } : { type: 'text' }), value: obj[key] ?? '', placeholder: opts.ph || '', spellcheck: false, autocomplete: 'off' });
+  el.addEventListener('input', () => { obj[key] = el.value; opts.on && opts.on(); changed(); });
+  return opts.area ? grow(el) : el;
+}
+// colour: a row of swatches plus a hex field (no system colour dialog)
+function colorPick(obj, key, on) {
+  const cur = () => (obj[key] || '').toLowerCase();
+  const hex = h('input', { type: 'text', value: obj[key] || '', spellcheck: false, autocomplete: 'off', maxLength: 7, class: 'hex' });
+  const set = (v) => { obj[key] = v; hex.value = v; row.querySelectorAll('.sw').forEach((b) => b.classList.toggle('on', b.dataset.c === v)); on && on(); changed(); };
+  hex.addEventListener('input', () => { const v = hex.value.trim().toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v)) set(v); });
+  const row = h('div', { class: 'swatches' },
+    SWATCHES.map((c) => h('button', { class: 'sw' + (cur() === c ? ' on' : ''), 'data-c': c, style: `--c:${c}`, 'aria-label': c, onclick: () => set(c) })), hex);
+  return row;
+}
+function block(...kids) { return h('section', { class: 'block fade-in' }, ...kids); }
+function sub(title) { return h('div', { class: 'label sub' }, title); }
+
+function render() {
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
+  const main = $('#main');
+  if (S.tab === 'apps') main.replaceChildren(renderApps());
+  else if (S.tab === 'home') main.replaceChildren(renderHome());
+  else main.replaceChildren(renderReleases());
+  fitPreview();
+  changed();
+}
+
 // ---------- sign-in
 function signOut() {
   localStorage.removeItem('xv_tok'); sessionStorage.removeItem('xv_tok');
   S.token = null; S.content = null; S.uploads.clear();
-  for (const u of S.urls.values()) URL.revokeObjectURL(u); S.urls.clear();
-  $('#tabs').hidden = true; $('#right').hidden = true; showLogin();
+  for (const u of S.urls.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u); S.urls.clear();
+  $('#tabs').hidden = true; $('#right').hidden = true; setStatus(''); showLogin();
 }
 function showLogin(err) {
   const tokUrl = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
@@ -73,25 +144,29 @@ function showLogin(err) {
     target_name: OWNER, expires_in: '90', contents: 'write', actions: 'write' });
   const input = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: false });
   let remember = false;
-  const errEl = h('div', { class: 'err hint', style: 'opacity:1;min-height:2rem' }, err || '');
+  const rem = h('div', {});
+  const drawRem = () => rem.replaceChildren(h('span', { class: 'label', style: 'display:inline;margin-right:1.6rem' }, 'Запомнить на этом устройстве'),
+    seg([[false, 'Нет'], [true, 'Да']], remember, (v) => { remember = v; drawRem(); }));
+  drawRem();
+  const errEl = h('div', { class: 'msg' }, err || '');
   const go = async () => {
-    const t = input.value.trim(); if (!t) return;
-    btn.disabled = true; errEl.textContent = 'Проверяю…';
-    try { await signIn(t, remember); } catch (e) { errEl.textContent = e.message; btn.disabled = false; }
+    const t = input.value.trim(); if (!t) return input.focus();
+    btn.disabled = true; errEl.className = 'msg'; errEl.textContent = 'Проверяю…';
+    try { await signIn(t, remember); } catch (e) { errEl.className = 'msg err'; errEl.textContent = e.message; btn.disabled = false; }
   };
   const btn = pill('Войти', go, { icon: 'out' });
   input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   $('#main').replaceChildren(h('div', { class: 'login fade-in' },
     h('h1', { class: 'title' }, 'Admin'),
-    h('p', { class: 'lead' }, 'Вход только для владельца сайта — по ключу доступа из вашего аккаунта GitHub. Ключ умеет менять только этот сайт и хранится только в этом браузере.'),
+    h('p', { class: 'lead' }, 'Вход по ключу доступа из вашего аккаунта GitHub. Ключ меняет только этот сайт и хранится только в этом браузере.'),
     h('ol', {},
-      h('li', {}, 'Откройте ', h('a', { href: tokUrl, target: '_blank', rel: 'noopener' }, 'создание ключа на GitHub'), '.'),
-      h('li', {}, 'Repository access → Only select repositories → ', h('b', {}, 'ekshenXV.github.io'), '.'),
-      h('li', {}, 'Permissions: ', h('b', {}, 'Contents'), ' и ', h('b', {}, 'Actions'), ' — Read and write.'),
-      h('li', {}, 'Generate token → скопируйте ключ и вставьте ниже.')),
+      h('li', {}, h('a', { href: tokUrl, target: '_blank', rel: 'noopener' }, 'Создайте ключ на GitHub', icon('out'))),
+      h('li', {}, 'Repository access → Only select repositories → ekshenXV.github.io'),
+      h('li', {}, 'Permissions: Contents и Actions → Read and write'),
+      h('li', {}, 'Generate token, скопируйте ключ и вставьте ниже')),
     field('Ключ доступа', input),
-    h('div', { class: 'row mt' }, btn, check('Запомнить на этом устройстве', false, (v) => (remember = v))),
-    errEl));
+    h('div', { class: 'mt' }, rem),
+    h('div', { class: 'row mt' }, btn, errEl)));
   input.focus();
 }
 async function signIn(token, remember) {
@@ -109,18 +184,22 @@ async function signIn(token, remember) {
 
 // ---------- content
 async function loadContent() {
-  $('#main').replaceChildren(h('div', { class: 'page muted' }, 'Загружаю данные сайта…'));
+  $('#main').replaceChildren(h('div', { class: 'page muted' }, 'Загружаю…'));
   const text = await gh(`/repos/${REPO}/contents/content/site.json?ref=${BRANCH}`, { raw: true });
   S.content = JSON.parse(text);
   S.loaded = JSON.stringify(S.content);
   S.base = JSON.parse(text);
   $('#tabs').hidden = false; $('#right').hidden = false;
-  setStatus(`Вошли как ${S.user}`);
   try { render(); } catch (e) { $('#main').replaceChildren(h('div', { class: 'page err' }, 'Ошибка страницы: ' + e.message)); throw e; }
   refreshLatest();
 }
-const dirty = () => S.content && JSON.stringify(S.content) !== S.loaded;
-function changed() { $('#save').disabled = !dirty() || S.busy; }
+const dirty = () => !!S.content && JSON.stringify(S.content) !== S.loaded;
+function changed() {
+  const d = dirty();
+  $('#save').disabled = !d || S.busy;
+  $('#save').classList.toggle('show', d || S.busy);
+}
+// closing the tab with unsaved edits: the browser's own guard is the only way to stop it
 window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
 function imgUrl(p) {
@@ -133,12 +212,14 @@ function imgUrl(p) {
     .catch(() => S.urls.delete(p));
   return ph;
 }
-function img(p) { return h('img', { src: imgUrl(p), 'data-p': p, alt: '' }); }
+function img(p) { return h('img', { src: imgUrl(p), 'data-p': p, alt: '', draggable: false }); }
 
+// the system file window is the one thing a web page cannot restyle; files can also be dropped
 function pickFiles(multiple) {
   return new Promise((resolve) => {
     const i = h('input', { type: 'file', accept: IMG_TYPES.join(','), multiple });
     i.addEventListener('change', () => resolve([...i.files]));
+    i.addEventListener('cancel', () => resolve([]));
     i.click();
   });
 }
@@ -152,171 +233,103 @@ async function addUpload(file, slug) {
   S.uploads.set(p, { b64, url: URL.createObjectURL(file) });
   return p;
 }
-
-// ---------- rendering (site design: labels over values, outlined pills, no boxes)
-const SVG_NS = 'http://www.w3.org/2000/svg';
-function icon(kind) {
-  const d = { down: 'M4.35 0H5.65V6.86L8.42 4.09L9.34 5.01L5 9.35L0.66 5.01L1.58 4.09L4.35 6.86V0Z',
-    out: 'M0.909801 7.69602L0 6.78125L5.51349 1.25781H1.28764L1.29759 0H7.68608V6.39347H6.41832L6.42827 2.16761L0.909801 7.69602Z' }[kind];
-  const s = document.createElementNS(SVG_NS, 'svg'); s.setAttribute('viewBox', kind === 'out' ? '0 0 8 8' : '0 0 10 10'); s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); s.append(p);
-  return s;
+async function takeFiles(files, slug, put) {
+  for (const f of files) { try { put(await addUpload(f, slug)); } catch (e) { toast(e.message); } }
+  render();
 }
-function pill(label, onclick, opts = {}) { return h('button', { class: 'pill' + (opts.small ? ' small' : ''), onclick, disabled: opts.disabled }, label, opts.icon ? icon(opts.icon) : null); }
-function txt(label, onclick, opts = {}) { return h('button', { class: 'txt' + (opts.danger ? ' danger' : '') + (opts.on ? ' on' : ''), onclick, title: opts.title, disabled: opts.disabled }, label); }
-function block(title, note, ...kids) { return h('section', { class: 'block' }, h('div', { class: 'head' }, h('h2', {}, title), note ? h('span', { class: 'note' }, note) : null), ...kids); }
-function page(title, ...kids) { return h('div', { class: 'page fade-in' }, h('h1', { class: 'title' }, title), ...kids); }
-function check(labelText, checked, onchange, type = 'checkbox', name) {
-  const c = h('input', { type, checked, name }); c.addEventListener('change', () => onchange(c.checked));
-  return h('label', { class: 'check' }, c, labelText);
-}
-
-function render() {
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
-  const main = $('#main');
-  if (S.tab === 'apps') main.replaceChildren(renderApps());
-  else if (S.tab === 'home') main.replaceChildren(renderHome());
-  else main.replaceChildren(renderReleases());
-  fitPreview();
-  changed();
-}
-function field(labelText, input, hint) { return h('div', { class: 'f' }, h('label', {}, labelText), input, hint ? h('div', { class: 'hint' }, hint) : null); }
-function text(obj, key, opts = {}) {
-  const el = h(opts.area ? 'textarea' : 'input', { ...(opts.area ? {} : { type: 'text' }), value: obj[key] ?? '', placeholder: opts.ph || '', spellcheck: !!opts.area });
-  el.addEventListener('input', () => { obj[key] = el.value; opts.on && opts.on(); changed(); });
-  return el;
-}
-function color(obj, key, on) {
-  const el = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(obj[key] || '') ? obj[key] : '#8f8cf0' });
-  el.addEventListener('input', () => { obj[key] = el.value; on && on(); changed(); });
+function dropZone(el, onFiles) {
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drag'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drag'));
+  el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('drag'); onFiles([...e.dataTransfer.files]); });
   return el;
 }
 
+// ---------- apps
 function renderApps() {
   const apps = S.content.apps;
   if (S.sel >= apps.length) S.sel = Math.max(0, apps.length - 1);
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= apps.length) return; [apps[i], apps[j]] = [apps[j], apps[i]]; S.sel = j; render(); };
   const list = h('div', { class: 'list' },
-    h('div', { class: 'label' }, 'Приложения'),
     apps.map((a, i) => h('div', { class: 'item' + (i === S.sel ? ' on' : '') },
-      h('button', { class: 'nm', onclick: () => { S.sel = i; render(); } }, a.name || 'Без названия', a.hidden ? h('span', { class: 'muted' }, ' · скрыто') : null),
-      h('span', { class: 'ord' }, txt('↑', () => move(i, -1), { title: 'Выше', disabled: i === 0 }), txt('↓', () => move(i, 1), { title: 'Ниже', disabled: i === apps.length - 1 })))),
-    h('div', { class: 'mt' }, txt('+ Добавить приложение', newApp)),
-    h('div', { class: 'hint' }, 'Порядок здесь — порядок на главной.'));
+      h('button', { class: 'nm', onclick: () => { S.sel = i; render(); } }, a.name || 'Без названия', a.hidden ? h('span', { class: 'tagline' }, 'скрыто') : null),
+      h('span', { class: 'ord' }, txt('↑', () => move(i, -1), { disabled: i === 0, aria: 'Выше' }), txt('↓', () => move(i, 1), { disabled: i === apps.length - 1, aria: 'Ниже' })))),
+    h('div', { class: 'mt' }, txt('+ Добавить', newApp)));
   const a = apps[S.sel];
-  return page(a ? a.name || 'App' : 'Apps', h('div', { class: 'layout' }, list, a ? appEditor(a) : h('div', { class: 'muted' }, 'Нет приложений.')));
+  if (!a) return h('div', { class: 'page fade-in' }, h('h1', { class: 'title' }, 'Apps'), h('div', { class: 'layout' }, list, h('div', { class: 'muted' }, 'Нет приложений.')));
+  if (!SECTIONS.some(([k]) => k === S.sec)) S.sec = 'text';
+  const body = { text: secText, shots: secShots, card: secCard, download: secDownload, settings: secSettings }[S.sec](a);
+  return h('div', { class: 'page fade-in' },
+    h('h1', { class: 'title' }, a.name || 'App'),
+    h('div', { class: 'layout' }, list,
+      h('div', { class: 'editor' },
+        h('nav', { class: 'secnav' }, SECTIONS.map(([k, label]) => txt(label, () => { S.sec = k; render(); }, { on: k === S.sec }))),
+        body)));
 }
 
-function newApp() {
-  const name = prompt('Название приложения (латиницей, как на GitHub):');
+async function newApp() {
+  const name = await dialog({ title: 'Новое приложение', text: 'Название латиницей, как на GitHub.', input: { ph: 'MyApp' }, ok: 'Добавить', cancel: 'Отмена' });
   if (!name) return;
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  if (!slug) return toast('Название должно содержать латинские буквы или цифры');
-  if (S.content.apps.some((a) => a.slug === slug)) return toast('Такое приложение уже есть');
+  if (!slug) return dialog({ title: 'Не добавлено', text: 'В названии нужны латинские буквы или цифры.' });
+  if (S.content.apps.some((a) => a.slug === slug)) return dialog({ title: 'Не добавлено', text: 'Такое приложение уже есть.' });
   S.content.apps.push({ slug, name, year: new Date().getFullYear(), role: '', color: '#8f8cf0', repo: `${OWNER}/${slug}`, platform: 'Windows',
     description: { en: '', ru: '' }, release: { tag: '', asset: '', pattern: '' }, pad: 'blur', screens: { en: [], ru: 'same' },
     card: { screen: '', glow: '#8f8cf0' }, hidden: true, _new: true });
-  S.sel = S.content.apps.length - 1; render();
-  toast('Добавлено скрытым. Заполните и снимите «Скрыть с сайта»');
+  S.sel = S.content.apps.length - 1; S.sec = 'text'; render();
+  toast('Добавлено скрытым — заполните разделы, затем «Настройки → Показывать»');
 }
 
-function appEditor(a) {
-  const isNew = !!a._new;
-  const basics = block('Основное', null,
-    h('div', { class: 'grid3' },
-      field('Название', text(a, 'name', { on: () => { refreshPreview(); const t = document.querySelector('.title'); if (t) t.textContent = a.name || 'App'; } })),
-      field('Адрес страницы', isNew ? text(a, 'slug') : h('input', { type: 'text', value: '/work/' + a.slug, disabled: true }), isNew ? 'латиница, цифры, дефис' : 'не меняется, чтобы не ломать ссылки'),
-      field('Тип, по-английски', text(a, 'role', { ph: 'Voice chat' })),
-      field('Репозиторий на GitHub', text(a, 'repo', { ph: 'ekshenXV/app' })),
-      field('Платформа', text(a, 'platform', { ph: 'Windows' }), 'на кнопке: Download for …'),
-      field('Цвет страницы', h('div', { class: 'row' }, color(a, 'color')), 'оттенок сцены на странице приложения')),
-    h('div', { class: 'row mt' },
-      check('Скрыть с сайта', !!a.hidden, (v) => { a.hidden = v; render(); }),
-      h('span', { style: 'margin-left:auto' }, txt('Удалить приложение', () => {
-        if (!confirm(`Удалить «${a.name}» с сайта? Можно отменить, пока не нажали «Сохранить».`)) return;
-        S.content.apps.splice(S.content.apps.indexOf(a), 1); S.sel = 0; render(); }, { danger: true }))));
-
-  const texts = block('Описание', 'под названием на странице приложения',
-    h('div', { class: 'grid2' }, field('English', text(a.description, 'en', { area: true })), field('Русский', text(a.description, 'ru', { area: true }))));
-
-  const assetsBox = h('div', { class: 'assets' });
-  const rel = block('Скачивание', 'ссылка обновляется сама после нового релиза на GitHub',
-    h('div', { class: 'grid3' },
-      field('Версия на сайте', h('input', { type: 'text', value: a.release.tag || '—', disabled: true })),
-      field('Файл', h('input', { type: 'text', value: a.release.asset || '—', disabled: true })),
-      field('Правило выбора файла', text(a.release, 'pattern', { ph: '^App-.*\\.exe$' }), 'по нему берётся файл из каждого нового релиза')),
-    h('div', { class: 'mt' }, pill('Выбрать файл из последнего релиза', async () => {
-      assetsBox.replaceChildren(h('span', { class: 'muted' }, 'Смотрю последний релиз…'));
-      try {
-        const r = await gh(`/repos/${a.repo}/releases/latest`);
-        const files = (r.assets || []).filter((x) => !/\.(json|txt|sha256|sig|asc)$/i.test(x.name));
-        if (!files.length) return assetsBox.replaceChildren(h('span', { class: 'err' }, `В релизе ${r.tag_name} нет файлов.`));
-        assetsBox.replaceChildren(h('span', { class: 'label' }, `Релиз ${r.tag_name}. Какой файл скачивать по кнопке?`),
-          ...files.map((x) => h('button', { class: 'txt on', onclick: () => {
-            a.release = { tag: r.tag_name, asset: x.name, pattern: patternFor(x.name, r.tag_name) };
-            toast(`Файл: ${x.name}`); render(); } }, `${x.name}  ·  ${(x.size / 1048576).toFixed(1)} МБ`)));
-      } catch (e) { assetsBox.replaceChildren(h('span', { class: 'err' }, e.status === 404 ? 'У репозитория нет релизов (или неверное имя).' : e.message)); }
-    }, { small: true, icon: 'down' })), assetsBox);
-
-  const padSel = h('select', {}, h('option', { value: 'blur' }, 'размытой копией скриншота'), h('option', { value: 'smear' }, 'продолжением цвета краёв — для плоских окон'));
-  padSel.value = a.pad || 'blur'; padSel.addEventListener('change', () => { a.pad = padSel.value; changed(); });
-  const shots = block('Скриншоты', 'карусель на странице приложения',
-    shotList(a, 'en', 'English'),
-    h('div', { class: 'mt' }, check('Для русской версии те же скриншоты', a.screens.ru === 'same', (v) => { a.screens.ru = v ? 'same' : [...a.screens.en]; render(); })),
-    a.screens.ru === 'same' ? null : h('div', { class: 'mt' }, shotList(a, 'ru', 'Русский')),
-    h('div', { class: 'mt', style: 'max-width:56rem' }, field('Если пропорции не совпадают с каруселью, края дополняются', padSel)));
-
-  return h('div', { class: 'editor' }, basics, texts, rel, shots, cardEditor(a));
+function secText(a) {
+  return block(h('div', { class: 'grid2' },
+    field('English', text(a.description, 'en', { area: true })),
+    field('Русский', text(a.description, 'ru', { area: true }))));
 }
 
-function patternFor(asset, tag) {
-  const v = String(tag).replace(/^v/i, '');
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (v && asset.includes(v)) return '^' + asset.split(v).map(esc).join('.*') + '$';
-  return '^' + esc(asset) + '$';
+function secShots(a) {
+  const ru = a.screens.ru;
+  return block(
+    shotList(a, 'en', ru === 'same' ? 'English и русский' : 'English'),
+    h('div', { class: 'row mt2' }, h('span', { class: 'label', style: 'margin:0' }, 'Русская версия'),
+      seg([['same', 'Те же скриншоты'], ['own', 'Свои']], ru === 'same' ? 'same' : 'own', (v) => { a.screens.ru = v === 'same' ? 'same' : [...a.screens.en]; render(); })),
+    ru === 'same' ? null : h('div', { class: 'mt2' }, shotList(a, 'ru', 'Русский')));
 }
-
 function shotList(a, lang, title) {
   const arr = a.screens[lang];
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; render(); };
-  return h('div', {}, h('div', { class: 'label' }, title),
+  const add = dropZone(h('button', { class: 'add', onclick: async () => takeFiles(await pickFiles(true), a.slug, (p) => arr.push(p)) },
+    h('span', {}, '+ Добавить'), h('span', { class: 'hint' }, 'или перетащите сюда')), (files) => takeFiles(files, a.slug, (p) => arr.push(p)));
+  return h('div', {}, sub(title),
     h('div', { class: 'shots' },
       arr.map((p, i) => h('div', { class: 'shot' }, img(p),
         h('div', { class: 'bar' }, h('span', { class: 'n' }, String(i + 1).padStart(2, '0')),
-          txt('←', () => move(i, -1), { title: 'Раньше', disabled: i === 0 }), txt('→', () => move(i, 1), { title: 'Позже', disabled: i === arr.length - 1 }),
-          txt('Убрать', () => { arr.splice(i, 1); render(); }, { danger: true })))),
-      h('button', { class: 'add', onclick: async () => {
-        try { for (const f of await pickFiles(true)) arr.push(await addUpload(f, a.slug)); render(); } catch (e) { toast(e.message); }
-      } }, '+ Добавить')));
+          txt('←', () => move(i, -1), { disabled: i === 0, aria: 'Раньше' }), txt('→', () => move(i, 1), { disabled: i === arr.length - 1, aria: 'Позже' }),
+          txt('Убрать', () => { arr.splice(i, 1); render(); })))),
+      add));
 }
 
-function cardEditor(a) {
+function secCard(a) {
   a.card = a.card || { screen: '', glow: '#8f8cf0' };
   const c = a.card;
-  const own = !!c.image;
   const all = [...a.screens.en, ...(Array.isArray(a.screens.ru) ? a.screens.ru.filter((p) => !a.screens.en.includes(p)) : [])];
-  const upload = async () => { const [f] = await pickFiles(false); if (!f) return render(); try { c.image = await addUpload(f, a.slug); } catch (e) { toast(e.message); } render(); };
-  const mode = h('div', { class: 'row', style: 'margin-bottom:3.2rem' },
-    check('Сделать из скриншота', !own, () => { delete c.image; c.screen = c.screen || all[0] || ''; render(); }, 'radio', 'cm'),
-    check('Своя картинка', own, upload, 'radio', 'cm'));
-  let body;
-  if (own) {
-    body = h('div', { class: 'cardrow' }, h('div', { class: 'preview' }, img(c.image)),
-      h('div', {}, h('div', { class: 'hint', style: 'margin-top:0' }, 'Подгоняется под 1080×666: если пропорции другие, края обрезаются.'),
-        h('div', { class: 'mt' }, pill('Заменить картинку', upload, { small: true }))));
-  } else {
-    body = h('div', {},
-      h('div', { class: 'cardrow' },
-        h('div', { class: 'preview', id: 'cardPreview' }, h('iframe', { src: '/admin/card.html', title: 'Превью карточки', tabIndex: -1, onload: () => { fitPreview(); refreshPreview(); } })),
-        h('div', {},
-          field('Цвет свечения', h('div', { class: 'row' }, color(c, 'glow', refreshPreview))),
-          h('div', { class: 'mt' }, field('Подпись под названием', text(c, 'meta', { ph: 'Windows', on: refreshPreview }))),
-          h('div', { class: 'hint mt' }, 'Название берётся из поля «Название». Скриншот для окна — ниже.'))),
-      h('div', { class: 'label mt' }, 'Скриншот в карточке'),
-      all.length ? h('div', { class: 'shots' }, all.map((p) => h('div', { class: 'shot pick' + (p === c.screen ? ' sel' : ''), onclick: () => { c.screen = p; render(); } }, img(p))))
-        : h('div', { class: 'muted' }, 'Сначала добавьте скриншоты.'));
+  const upload = async (files) => { const [f] = files; if (!f) return; try { c.image = await addUpload(f, a.slug); } catch (e) { toast(e.message); } render(); };
+  const mode = seg([['shot', 'Из скриншота'], ['own', 'Своя картинка']], c.image ? 'own' : 'shot', async (v) => {
+    if (v === 'shot') { delete c.image; c.screen = c.screen || all[0] || ''; render(); } else upload(await pickFiles(false));
+  });
+  if (c.image) {
+    return block(mode, h('div', { class: 'cardrow mt2' },
+      dropZone(h('div', { class: 'preview' }, img(c.image)), upload),
+      h('div', {}, h('p', { class: 'hint', style: 'margin:0 0 2.4rem' }, 'Картинка подгоняется под 1080 × 666, лишнее по краям обрезается. Новую можно перетащить на превью.'),
+        pill('Заменить картинку', async () => upload(await pickFiles(false)), { small: true }))));
   }
-  return block('Карточка на главной', null, mode, body);
+  return block(mode,
+    h('div', { class: 'cardrow mt2' },
+      h('div', { class: 'preview', id: 'cardPreview' }, h('iframe', { src: '/admin/card.html', title: 'Превью', tabIndex: -1, onload: () => { fitPreview(); refreshPreview(); } })),
+      h('div', {},
+        field('Цвет свечения', colorPick(c, 'glow', refreshPreview)),
+        h('div', { class: 'mt2' }, field('Подпись под названием', text(c, 'meta', { ph: 'Windows', on: refreshPreview }))))),
+    h('div', { class: 'mt2' }, sub('Скриншот в окне'),
+      all.length ? h('div', { class: 'shots' }, all.map((p) => h('button', { class: 'shot pick' + (p === c.screen ? ' sel' : ''), onclick: () => { c.screen = p; render(); } }, img(p))))
+        : h('div', { class: 'muted' }, 'Сначала добавьте скриншоты.')));
 }
 function fitPreview() {
   const box = document.getElementById('cardPreview'); if (!box) return;
@@ -331,47 +344,103 @@ function refreshPreview() {
   f.contentWindow && (f.contentWindow.location.hash = new URLSearchParams({ n: a.name || '', i: p ? imgUrl(p) : '', g: a.card.glow || '#8f8cf0', ...(a.card.meta ? { m: a.card.meta } : {}) }).toString());
 }
 
-function renderHome() {
-  const hm = S.content.site.home;
-  return page('Home',
-    block('Главная страница', 'заголовок вкладки и описание для поисковиков и ссылок',
-      h('div', { class: 'grid2' },
-        field('Заголовок, English', text(hm.title, 'en')), field('Заголовок, русский', text(hm.title, 'ru')),
-        field('Описание, English', text(hm.description, 'en', { area: true })), field('Описание, русский', text(hm.description, 'ru', { area: true })))),
-    block('Профиль', 'ссылка внизу страниц',
-      h('div', { class: 'grid2' }, field('Ссылка на GitHub', text(S.content.site, 'github')), field('Подпись ссылки', text(S.content.site, 'handle')))));
+function secDownload(a) {
+  const box = h('div', { class: 'assets' });
+  const pat = h('div', {});
+  const drawPat = (edit) => pat.replaceChildren(edit
+    ? field('Правило выбора файла', text(a.release, 'pattern', { ph: '^App-.*\\.exe$' }), 'Регулярное выражение для имени файла в релизе')
+    : h('div', { class: 'row', style: 'align-items:flex-end' }, meta('Правило выбора файла', a.release.pattern || '—'), txt('Изменить', () => drawPat(true))));
+  drawPat(false);
+  const l = S.latest[a.slug];
+  return block(
+    h('div', { class: 'metas' },
+      meta('Версия на сайте', a.release.tag || '—'),
+      meta('Последний релиз на GitHub', l === undefined ? '…' : l || 'нет'),
+      meta('Файл по кнопке', a.release.asset || '—')),
+    h('p', { class: 'hint mt2', style: 'max-width:60rem' }, 'После каждого нового релиза на GitHub версия и ссылка обновляются сами, в течение 15 минут.'),
+    h('div', { class: 'mt2' }, pill('Выбрать файл из последнего релиза', async () => {
+      box.replaceChildren(h('span', { class: 'muted' }, 'Смотрю последний релиз…'));
+      try {
+        const r = await gh(`/repos/${a.repo}/releases/latest`);
+        const files = (r.assets || []).filter((x) => !/\.(json|txt|sha256|sig|asc)$/i.test(x.name));
+        if (!files.length) return box.replaceChildren(h('span', { class: 'err' }, `В релизе ${r.tag_name} нет файлов.`));
+        box.replaceChildren(sub(`Релиз ${r.tag_name} — какой файл отдавать по кнопке?`),
+          ...files.map((x) => txt(`${x.name}   ${(x.size / 1048576).toFixed(1)} МБ`, () => {
+            a.release = { tag: r.tag_name, asset: x.name, pattern: patternFor(x.name, r.tag_name) };
+            toast(`Файл: ${x.name}`); render(); }, { on: x.name === a.release.asset })));
+      } catch (e) { box.replaceChildren(h('span', { class: 'err' }, e.status === 404 ? 'У репозитория нет релизов или неверное имя.' : e.message)); }
+    }, { small: true, icon: 'down' })), box,
+    h('div', { class: 'mt2' }, pat));
+}
+function patternFor(asset, tag) {
+  const v = String(tag).replace(/^v/i, '');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (v && asset.includes(v)) return '^' + asset.split(v).map(esc).join('.*') + '$';
+  return '^' + esc(asset) + '$';
 }
 
+function secSettings(a) {
+  const isNew = !!a._new;
+  return block(
+    h('div', { class: 'grid3' },
+      field('Название', text(a, 'name', { on: () => { const t = $('.title'); if (t) t.textContent = a.name || 'App'; const n = document.querySelector('.item.on .nm'); if (n && n.firstChild) n.firstChild.textContent = a.name || 'Без названия'; } })),
+      isNew ? field('Адрес страницы', text(a, 'slug'), 'латиница, цифры, дефис') : meta('Адрес страницы', '/work/' + a.slug),
+      field('Тип, по-английски', text(a, 'role', { ph: 'Voice chat' })),
+      field('Репозиторий на GitHub', text(a, 'repo', { ph: 'ekshenXV/app' })),
+      field('Платформа', text(a, 'platform', { ph: 'Windows' }))),
+    h('div', { class: 'mt2' }, field('Цвет страницы', colorPick(a, 'color'))),
+    h('div', { class: 'grid2 mt2' },
+      h('div', {}, sub('Края скриншотов, если пропорции не совпадают с каруселью'),
+        seg([['blur', 'Размытая копия'], ['smear', 'Продолжение цвета']], a.pad === 'smear' ? 'smear' : 'blur', (v) => { a.pad = v; render(); })),
+      h('div', {}, sub('На сайте'),
+        seg([[false, 'Показывать'], [true, 'Скрыто']], !!a.hidden, (v) => { a.hidden = v; render(); }))),
+    h('div', { class: 'mt3' }, txt('Удалить приложение', async () => {
+      if (!(await dialog({ title: 'Удалить приложение', text: `«${a.name}» исчезнет с сайта после сохранения. До сохранения это можно отменить, просто не сохраняя.`, ok: 'Удалить', cancel: 'Отмена', danger: true }))) return;
+      S.content.apps.splice(S.content.apps.indexOf(a), 1); S.sel = 0; S.sec = 'text'; render();
+    }, { danger: true })));
+}
+
+// ---------- home
+function renderHome() {
+  const hm = S.content.site.home;
+  return h('div', { class: 'page fade-in' }, h('h1', { class: 'title' }, 'Home'),
+    h('div', { class: 'narrow' },
+      block(sub('Заголовок вкладки'), h('div', { class: 'grid2' }, field('English', text(hm.title, 'en')), field('Русский', text(hm.title, 'ru')))),
+      block(sub('Описание для поисковиков и ссылок'), h('div', { class: 'grid2' }, field('English', text(hm.description, 'en', { area: true })), field('Русский', text(hm.description, 'ru', { area: true })))),
+      block(sub('Ссылка внизу страниц'), h('div', { class: 'grid2' }, field('Адрес', text(S.content.site, 'github')), field('Подпись', text(S.content.site, 'handle'))))));
+}
+
+// ---------- releases
 async function refreshLatest() {
   await Promise.all(S.content.apps.map(async (a) => {
     try { const r = await gh(`/repos/${a.repo}/releases/latest`); S.latest[a.slug] = r.tag_name; } catch { S.latest[a.slug] = null; }
   }));
-  if (S.tab === 'releases') render();
+  if (S.tab === 'releases' || (S.tab === 'apps' && S.sec === 'download')) render();
 }
 function renderReleases() {
   const runs = h('div', { class: 'rows' }, h('span', { class: 'muted' }, 'Загружаю…'));
   gh(`/repos/${REPO}/actions/workflows/pages.yml/runs?per_page=6`).then((r) => {
-    runs.replaceChildren(h('div', { class: 'r h' }, h('span', {}, 'Когда'), h('span', {}, 'Что'), h('span', {}), h('span', {}, 'Итог'), h('span', {})),
-      ...r.workflow_runs.map((w) => h('div', { class: 'r' }, h('span', {}, new Date(w.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })),
-        h('span', { style: 'grid-column:span 2' }, w.event === 'schedule' ? 'Проверка по расписанию' : w.event === 'workflow_dispatch' ? 'Проверка вручную' : (w.display_title || 'Изменение')),
-        runState(w), h('a', { href: w.html_url, target: '_blank', rel: 'noopener' }, 'Подробно ', icon('out')))));
+    runs.replaceChildren(...r.workflow_runs.map((w) => h('div', { class: 'r' },
+      h('span', { class: 'when' }, new Date(w.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })),
+      h('span', {}, w.event === 'schedule' ? 'Проверка по расписанию' : w.event === 'workflow_dispatch' ? 'Проверка вручную' : (w.display_title || 'Изменение')),
+      runState(w), h('a', { href: w.html_url, target: '_blank', rel: 'noopener', class: 'more' }, 'Подробно', icon('out')))));
   }).catch((e) => runs.replaceChildren(h('span', { class: 'err' }, e.message)));
-  const check = pill('Проверить релизы и обновить сейчас', async () => {
-    check.disabled = true;
-    try { await gh(`/repos/${REPO}/actions/workflows/pages.yml/dispatches`, { method: 'POST', body: { ref: BRANCH } }); toast('Проверка запущена, займёт пару минут'); setTimeout(render, 4000); }
-    catch (e) { toast(e.status === 403 ? 'Ключу не хватает права Actions: Read and write' : e.message); check.disabled = false; }
-  });
-  return page('Releases',
-    block('Версии', 'GitHub сам проверяет новые релизы каждые 15 минут',
-      h('div', { class: 'rows' }, h('div', { class: 'r h' }, h('span', {}, 'Приложение'), h('span', {}, 'На сайте'), h('span', {}, 'Последний релиз'), h('span', {}, 'Состояние'), h('span', {})),
-        S.content.apps.map((a) => {
+  const checkBtn = pill('Проверить релизы сейчас', async () => {
+    checkBtn.disabled = true;
+    try { await gh(`/repos/${REPO}/actions/workflows/pages.yml/dispatches`, { method: 'POST', body: { ref: BRANCH } }); toast('Проверка запущена — пара минут'); setTimeout(render, 4000); }
+    catch (e) { toast(e.status === 403 ? 'Ключу не хватает права Actions: Read and write' : e.message); checkBtn.disabled = false; }
+  }, { small: true });
+  return h('div', { class: 'page fade-in' }, h('h1', { class: 'title' }, 'Releases'),
+    h('div', { class: 'narrow' },
+      block(sub('Версии · GitHub проверяет новые релизы сам каждые 15 минут'),
+        h('div', { class: 'rows' }, S.content.apps.map((a) => {
           const l = S.latest[a.slug];
-          return h('div', { class: 'r' }, h('span', {}, a.name), h('span', {}, a.release.tag || '—'), h('span', {}, l === undefined ? '…' : l || '—'),
-            l === undefined ? h('span', {}) : !l ? h('span', { class: 'state bad' }, 'нет релизов') : l === a.release.tag ? h('span', { class: 'state ok' }, 'актуально') : h('span', { class: 'state wait' }, 'обновится само'),
-            h('a', { href: `https://github.com/${a.repo}/releases`, target: '_blank', rel: 'noopener' }, 'Релизы ', icon('out')));
+          return h('div', { class: 'r' }, h('span', {}, a.name), h('span', { class: 'muted' }, `на сайте ${a.release.tag || '—'}`),
+            l === undefined ? h('span', { class: 'state wait' }, '…') : !l ? h('span', { class: 'state bad' }, 'нет релизов') : l === a.release.tag ? h('span', { class: 'state ok' }, 'актуально') : h('span', { class: 'state wait' }, `${l} — обновится само`),
+            h('a', { href: `https://github.com/${a.repo}/releases`, target: '_blank', rel: 'noopener', class: 'more' }, 'Релизы', icon('out')));
         })),
-      h('div', { class: 'mt' }, check)),
-    block('Последние публикации', null, runs));
+        h('div', { class: 'mt2' }, checkBtn)),
+      block(sub('Последние публикации'), runs)));
 }
 function runState(w) {
   if (w.status !== 'completed') return h('span', { class: 'state wait' }, 'идёт');
@@ -406,8 +475,8 @@ function validate(c) {
 function referenced(c) {
   const s = new Set();
   for (const a of c.apps) {
-    a.screens.en.forEach((p) => s.add(p)); if (Array.isArray(a.screens.ru)) a.screens.ru.forEach((p) => s.add(p));
-    if (a.card.image) s.add(a.card.image); else if (a.card.screen) s.add(a.card.screen);
+    (a.screens?.en || []).forEach((p) => s.add(p)); if (Array.isArray(a.screens?.ru)) a.screens.ru.forEach((p) => s.add(p));
+    if (a.card?.image) s.add(a.card.image); else if (a.card?.screen) s.add(a.card.screen);
   }
   return s;
 }
@@ -416,7 +485,7 @@ function referenced(c) {
 async function save() {
   const c = JSON.parse(JSON.stringify(S.content));
   const errs = validate(c);
-  if (errs.length) { alert('Не сохранено:\n\n• ' + errs.join('\n• ')); return; }
+  if (errs.length) { await dialog({ title: 'Не сохранено — поправьте', list: errs }); return; }
   S.busy = true; changed(); setStatus('Сохраняю…');
   try {
     for (let attempt = 0; ; attempt++) {
@@ -446,6 +515,7 @@ async function save() {
       S.content = c; S.base = JSON.parse(json); S.loaded = JSON.stringify(c);
       for (const [p, u] of S.uploads) if (refs.has(p)) S.urls.set(p, u.url);
       S.uploads.clear();
+      S.busy = false;
       render();
       watchDeploy(commit.sha);
       return;
@@ -455,26 +525,29 @@ async function save() {
   } finally { S.busy = false; changed(); }
 }
 async function watchDeploy(sha) {
-  setStatus('Сохранено. Публикую на сайт…');
+  setStatus('Публикую на сайт…');
   for (let i = 0; i < 90; i++) {
     await new Promise((r) => setTimeout(r, i < 3 ? 5000 : 10000));
     try {
       const r = await gh(`/repos/${REPO}/actions/runs?head_sha=${sha}&per_page=1`);
       const w = r.workflow_runs[0];
       if (w && w.status === 'completed') {
-        if (w.conclusion === 'success') { setStatus('Опубликовано на ekshenxv.dev ✓', 'ok'); toast('Изменения на сайте'); }
-        else setStatus('Публикация не удалась — сайт остался прежним. Подробно: вкладка «Версии».', 'bad');
+        if (w.conclusion === 'success') { setStatus('Опубликовано', 'ok'); toast('Изменения на сайте'); setTimeout(() => !dirty() && setStatus(''), 8000); }
+        else setStatus('Публикация не удалась, сайт прежний — см. «Версии»', 'bad');
         return;
       }
     } catch {}
   }
-  setStatus('Публикация идёт дольше обычного — проверьте вкладку «Версии».');
+  setStatus('Публикация идёт дольше обычного — см. «Версии»');
 }
 
 // ---------- start
 document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => { S.tab = b.dataset.tab; render(); }));
 $('#save').addEventListener('click', save);
-$('#logout').addEventListener('click', () => { if (!dirty() || confirm('Есть несохранённые изменения. Всё равно выйти?')) signOut(); });
+$('#logout').addEventListener('click', async () => {
+  if (dirty() && !(await dialog({ title: 'Выйти', text: 'Есть несохранённые изменения — они пропадут.', ok: 'Выйти', cancel: 'Остаться', danger: true }))) return;
+  signOut();
+});
 (async () => {
   const t = localStorage.getItem('xv_tok') || sessionStorage.getItem('xv_tok');
   if (!t) return showLogin();
