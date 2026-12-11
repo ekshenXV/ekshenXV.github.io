@@ -16,8 +16,7 @@ export const c = {
         "/media/work/mira/1.mp4",
         "/media/work/mira/2.mp4",
         "/media/work/mira/3.mp4",
-        "/media/work/mira/4.mp4",
-        "/media/work/mira/5.mp4"
+        "/media/work/mira/4.mp4"
       ],
       "darkColor": "#856ab5",
       "lightColor": "#856ab5"
@@ -35,11 +34,11 @@ export const c = {
         "/media/work/sonadesk/1.mp4",
         "/media/work/sonadesk/2.mp4",
         "/media/work/sonadesk/3.mp4",
-        "/media/work/sonadesk/4.mp4",
-        "/media/work/sonadesk/5.mp4"
+        "/media/work/sonadesk/4.mp4"
       ],
       "darkColor": "#67adbf",
-      "lightColor": "#67adbf"
+      "lightColor": "#67adbf",
+      "thumbsRu": 4
     }
   }
 };
