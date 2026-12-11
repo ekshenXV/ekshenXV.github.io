@@ -46,7 +46,7 @@
       "pad": "blur",
       "card": {
         "screen": "media-src/mira/1.webp",
-        "glow": "#8f8cf0"
+        "glow": "#f2c66d"
       }
     },
     {
