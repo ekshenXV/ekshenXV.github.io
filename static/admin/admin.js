@@ -323,9 +323,9 @@ function secCard(a) {
   }
   return block(mode,
     h('div', { class: 'cardrow mt2' },
-      h('div', { class: 'preview', id: 'cardPreview' }, h('iframe', { src: '/admin/card.html', title: 'Превью', tabIndex: -1, onload: () => { fitPreview(); refreshPreview(); } })),
+      h('div', { class: 'preview', id: 'cardPreview' }, h('iframe', { src: '/admin/card.html?v=3', title: 'Превью', tabIndex: -1, onload: () => { fitPreview(); refreshPreview(); } })),
       h('div', {},
-        field('Цвет свечения', colorPick(c, 'glow', refreshPreview)),
+        field('Свечение на карточке', colorPick(c, 'glow', refreshPreview), 'Только для этой картинки на главной. Планета на странице приложения — в «Настройки → Цвет планеты».'),
         h('div', { class: 'mt2' }, field('Подпись под названием', text(c, 'meta', { ph: 'Windows', on: refreshPreview }))))),
     h('div', { class: 'mt2' }, sub('Скриншот в окне'),
       all.length ? h('div', { class: 'shots' }, all.map((p) => h('button', { class: 'shot pick' + (p === c.screen ? ' sel' : ''), onclick: () => { c.screen = p; render(); } }, img(p))))
@@ -388,7 +388,7 @@ function secSettings(a) {
       field('Тип, по-английски', text(a, 'role', { ph: 'Voice chat' })),
       field('Репозиторий на GitHub', text(a, 'repo', { ph: 'ekshenXV/app' })),
       field('Платформа', text(a, 'platform', { ph: 'Windows' }))),
-    h('div', { class: 'mt2' }, field('Цвет страницы', colorPick(a, 'color'))),
+    h('div', { class: 'mt2' }, field('Цвет планеты', colorPick(a, 'color'), 'Планета и свет на странице приложения')),
     h('div', { class: 'grid2 mt2' },
       h('div', {}, sub('Края скриншотов, если пропорции не совпадают с каруселью'),
         seg([['blur', 'Размытая копия'], ['smear', 'Продолжение цвета']], a.pad === 'smear' ? 'smear' : 'blur', (v) => { a.pad = v; render(); })),
@@ -460,7 +460,7 @@ function validate(c) {
     if (a.hidden) continue; // hidden apps are drafts: the build skips them
     if (!/^[\w.-]+\/[\w.-]+$/.test(a.repo || '')) errs.push(`${n}: репозиторий в виде владелец/имя`);
     if (!a.platform) errs.push(`${n}: нет платформы`);
-    if (!/^#[0-9a-f]{6}$/i.test(a.color || '')) errs.push(`${n}: цвет страницы`);
+    if (!/^#[0-9a-f]{6}$/i.test(a.color || '')) errs.push(`${n}: цвет планеты`);
     if (!a.description?.en || !a.description?.ru) errs.push(`${n}: нужно описание на обоих языках`);
     if (!a.screens?.en?.length) errs.push(`${n}: нет скриншотов`);
     if (a.screens.ru !== 'same' && !a.screens.ru?.length) errs.push(`${n}: нет русских скриншотов`);
