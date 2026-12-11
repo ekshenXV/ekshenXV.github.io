@@ -30,8 +30,8 @@
         "ru": "Приватные голосовые комнаты для компании до десяти друзей на Windows. Прямое подключение, без регистрации."
       },
       "release": {
-        "tag": "v1.1.120",
-        "asset": "Mira-1.1.120-win-x64-portable.exe",
+        "tag": "v1.1.121",
+        "asset": "Mira-1.1.121-win-x64-portable.exe",
         "pattern": "^Mira-.*-win-x64-portable\\.exe$"
       },
       "card": "/media/work/mira/featured.webp",
