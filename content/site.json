@@ -1,0 +1,89 @@
+{
+  "site": {
+    "name": "ekshenXV",
+    "github": "https://github.com/ekshenXV",
+    "handle": "@ekshenXV",
+    "home": {
+      "heading": "App<br/>Releases",
+      "title": {
+        "en": "App releases",
+        "ru": "Релизы приложений"
+      },
+      "description": {
+        "en": "Apps by ekshenXV. Pick one and download the latest release.",
+        "ru": "Приложения ekshenXV. Выберите нужное и скачайте свежую версию."
+      }
+    },
+    "origin": "https://ekshenxv.dev"
+  },
+  "apps": [
+    {
+      "slug": "mira",
+      "name": "Mira",
+      "year": 2026,
+      "role": "Voice chat",
+      "color": "#856ab5",
+      "repo": "ekshenXV/mira",
+      "platform": "Windows",
+      "description": {
+        "en": "Private voice rooms for up to ten friends on Windows. Connect directly, without creating an account.",
+        "ru": "Приватные голосовые комнаты для компании до десяти друзей на Windows. Прямое подключение, без регистрации."
+      },
+      "release": {
+        "tag": "v1.1.121",
+        "asset": "Mira-1.1.121-win-x64-portable.exe",
+        "pattern": "^Mira-.*-win-x64-portable\\.exe$"
+      },
+      "card": "/media/work/mira/featured.webp",
+      "hover": "/media/work/mira/featured.mp4",
+      "screens": {
+        "en": [
+          "/media/work/mira/1.mp4",
+          "/media/work/mira/2.mp4",
+          "/media/work/mira/3.mp4",
+          "/media/work/mira/4.mp4"
+        ],
+        "ru": [
+          "/media/work/mira/1.mp4",
+          "/media/work/mira/2.mp4",
+          "/media/work/mira/3.mp4",
+          "/media/work/mira/4.mp4"
+        ]
+      }
+    },
+    {
+      "slug": "sonadesk",
+      "name": "SonaDesk",
+      "year": 2026,
+      "role": "Audio tools",
+      "color": "#67adbf",
+      "repo": "ekshenXV/sonadesk",
+      "platform": "Windows",
+      "description": {
+        "en": "Shape your microphone and speaker sound on Windows with voice isolation, VST effects and a ten-band equalizer.",
+        "ru": "Настройте звук микрофона и динамиков в Windows: выделение голоса, VST-эффекты и десятиполосный эквалайзер."
+      },
+      "release": {
+        "tag": "v0.8.0",
+        "asset": "SonaDesk.zip",
+        "pattern": "^SonaDesk\\.zip$"
+      },
+      "card": "/media/work/sonadesk/featured.webp",
+      "hover": "/media/work/sonadesk/featured.mp4",
+      "screens": {
+        "en": [
+          "/media/work/sonadesk/1.mp4",
+          "/media/work/sonadesk/2.mp4",
+          "/media/work/sonadesk/3.mp4",
+          "/media/work/sonadesk/4.mp4"
+        ],
+        "ru": [
+          "/media/work/sonadesk/ru/1.mp4",
+          "/media/work/sonadesk/ru/2.mp4",
+          "/media/work/sonadesk/ru/3.mp4",
+          "/media/work/sonadesk/ru/4.mp4"
+        ]
+      }
+    }
+  ]
+}
