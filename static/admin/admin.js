@@ -72,26 +72,26 @@ function showLogin(err) {
     name: 'ekshenxv.dev admin', description: 'Edit the ekshenxv.dev site from its admin page',
     target_name: OWNER, expires_in: '90', contents: 'write', actions: 'write' });
   const input = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: false });
-  const remember = h('input', { type: 'checkbox' });
-  const errEl = h('div', { class: 'err' }, err || '');
+  let remember = false;
+  const errEl = h('div', { class: 'err hint', style: 'opacity:1;min-height:2rem' }, err || '');
   const go = async () => {
     const t = input.value.trim(); if (!t) return;
     btn.disabled = true; errEl.textContent = 'Проверяю…';
-    try { await signIn(t, remember.checked); } catch (e) { errEl.textContent = e.message; btn.disabled = false; }
+    try { await signIn(t, remember); } catch (e) { errEl.textContent = e.message; btn.disabled = false; }
   };
-  const btn = h('button', { class: 'primary', onclick: go }, 'Войти');
+  const btn = pill('Войти', go, { icon: 'out' });
   input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   $('#main').replaceChildren(h('div', { class: 'login fade-in' },
-    h('h1', {}, 'Вход'),
-    h('p', {}, 'Вход только для владельца сайта: нужен ключ доступа из вашего аккаунта GitHub. Он умеет менять только этот сайт и хранится только в этом браузере.'),
+    h('h1', { class: 'title' }, 'Admin'),
+    h('p', { class: 'lead' }, 'Вход только для владельца сайта — по ключу доступа из вашего аккаунта GitHub. Ключ умеет менять только этот сайт и хранится только в этом браузере.'),
     h('ol', {},
-      h('li', {}, 'Откройте ', h('a', { href: tokUrl, target: '_blank', rel: 'noopener' }, 'создание ключа на GitHub'), ' (вы должны быть вошедшими в GitHub).'),
+      h('li', {}, 'Откройте ', h('a', { href: tokUrl, target: '_blank', rel: 'noopener' }, 'создание ключа на GitHub'), '.'),
       h('li', {}, 'Repository access → Only select repositories → ', h('b', {}, 'ekshenXV.github.io'), '.'),
-      h('li', {}, 'Permissions → Repository: ', h('b', {}, 'Contents'), ' и ', h('b', {}, 'Actions'), ' — Read and write.'),
-      h('li', {}, 'Нажмите Generate token, скопируйте ключ и вставьте ниже.')),
-    h('label', {}, 'Ключ доступа'), input,
-    h('label', { class: 'check' }, remember, 'Запомнить на этом устройстве'),
-    h('div', { class: 'row' }, btn), errEl));
+      h('li', {}, 'Permissions: ', h('b', {}, 'Contents'), ' и ', h('b', {}, 'Actions'), ' — Read and write.'),
+      h('li', {}, 'Generate token → скопируйте ключ и вставьте ниже.')),
+    field('Ключ доступа', input),
+    h('div', { class: 'row mt' }, btn, check('Запомнить на этом устройстве', false, (v) => (remember = v))),
+    errEl));
   input.focus();
 }
 async function signIn(token, remember) {
@@ -109,14 +109,14 @@ async function signIn(token, remember) {
 
 // ---------- content
 async function loadContent() {
-  $('#main').replaceChildren(h('p', { class: 'muted pad' }, 'Загружаю данные сайта…'));
+  $('#main').replaceChildren(h('div', { class: 'page muted' }, 'Загружаю данные сайта…'));
   const text = await gh(`/repos/${REPO}/contents/content/site.json?ref=${BRANCH}`, { raw: true });
   S.content = JSON.parse(text);
   S.loaded = JSON.stringify(S.content);
   S.base = JSON.parse(text);
   $('#tabs').hidden = false; $('#right').hidden = false;
   setStatus(`Вошли как ${S.user}`);
-  try { render(); } catch (e) { $('#main').replaceChildren(h('p', { class: 'err pad' }, 'Ошибка страницы: ' + e.message)); throw e; }
+  try { render(); } catch (e) { $('#main').replaceChildren(h('div', { class: 'page err' }, 'Ошибка страницы: ' + e.message)); throw e; }
   refreshLatest();
 }
 const dirty = () => S.content && JSON.stringify(S.content) !== S.loaded;
@@ -153,16 +153,34 @@ async function addUpload(file, slug) {
   return p;
 }
 
-// ---------- rendering
+// ---------- rendering (site design: labels over values, outlined pills, no boxes)
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function icon(kind) {
+  const d = { down: 'M4.35 0H5.65V6.86L8.42 4.09L9.34 5.01L5 9.35L0.66 5.01L1.58 4.09L4.35 6.86V0Z',
+    out: 'M0.909801 7.69602L0 6.78125L5.51349 1.25781H1.28764L1.29759 0H7.68608V6.39347H6.41832L6.42827 2.16761L0.909801 7.69602Z' }[kind];
+  const s = document.createElementNS(SVG_NS, 'svg'); s.setAttribute('viewBox', kind === 'out' ? '0 0 8 8' : '0 0 10 10'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); s.append(p);
+  return s;
+}
+function pill(label, onclick, opts = {}) { return h('button', { class: 'pill' + (opts.small ? ' small' : ''), onclick, disabled: opts.disabled }, label, opts.icon ? icon(opts.icon) : null); }
+function txt(label, onclick, opts = {}) { return h('button', { class: 'txt' + (opts.danger ? ' danger' : '') + (opts.on ? ' on' : ''), onclick, title: opts.title, disabled: opts.disabled }, label); }
+function block(title, note, ...kids) { return h('section', { class: 'block' }, h('div', { class: 'head' }, h('h2', {}, title), note ? h('span', { class: 'note' }, note) : null), ...kids); }
+function page(title, ...kids) { return h('div', { class: 'page fade-in' }, h('h1', { class: 'title' }, title), ...kids); }
+function check(labelText, checked, onchange, type = 'checkbox', name) {
+  const c = h('input', { type, checked, name }); c.addEventListener('change', () => onchange(c.checked));
+  return h('label', { class: 'check' }, c, labelText);
+}
+
 function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
   const main = $('#main');
   if (S.tab === 'apps') main.replaceChildren(renderApps());
   else if (S.tab === 'home') main.replaceChildren(renderHome());
   else main.replaceChildren(renderReleases());
+  fitPreview();
   changed();
 }
-function field(labelText, input, hint) { return h('div', {}, h('label', {}, labelText), input, hint ? h('div', { class: 'hint' }, hint) : null); }
+function field(labelText, input, hint) { return h('div', { class: 'f' }, h('label', {}, labelText), input, hint ? h('div', { class: 'hint' }, hint) : null); }
 function text(obj, key, opts = {}) {
   const el = h(opts.area ? 'textarea' : 'input', { ...(opts.area ? {} : { type: 'text' }), value: obj[key] ?? '', placeholder: opts.ph || '', spellcheck: !!opts.area });
   el.addEventListener('input', () => { obj[key] = el.value; opts.on && opts.on(); changed(); });
@@ -179,81 +197,76 @@ function renderApps() {
   if (S.sel >= apps.length) S.sel = Math.max(0, apps.length - 1);
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= apps.length) return; [apps[i], apps[j]] = [apps[j], apps[i]]; S.sel = j; render(); };
   const list = h('div', { class: 'list' },
-    apps.map((a, i) => h('div', { class: 'item' + (i === S.sel ? ' on' : ''), onclick: () => { S.sel = i; render(); } },
-      h('span', { class: 'nm' }, a.name || '(без названия)'),
-      a.hidden ? h('span', { class: 'hid' }, 'скрыто') : null,
-      h('button', { class: 'small', title: 'Выше', onclick: (e) => { e.stopPropagation(); move(i, -1); } }, '↑'),
-      h('button', { class: 'small', title: 'Ниже', onclick: (e) => { e.stopPropagation(); move(i, 1); } }, '↓'))),
-    h('button', { onclick: newApp }, '+ Добавить приложение'),
-    h('div', { class: 'hint' }, 'Порядок здесь = порядок на главной.'));
-  return h('div', { class: 'layout fade-in' }, list, apps.length ? appEditor(apps[S.sel]) : h('div', { class: 'muted' }, 'Нет приложений.'));
+    h('div', { class: 'label' }, 'Приложения'),
+    apps.map((a, i) => h('div', { class: 'item' + (i === S.sel ? ' on' : '') },
+      h('button', { class: 'nm', onclick: () => { S.sel = i; render(); } }, a.name || 'Без названия', a.hidden ? h('span', { class: 'muted' }, ' · скрыто') : null),
+      h('span', { class: 'ord' }, txt('↑', () => move(i, -1), { title: 'Выше', disabled: i === 0 }), txt('↓', () => move(i, 1), { title: 'Ниже', disabled: i === apps.length - 1 })))),
+    h('div', { class: 'mt' }, txt('+ Добавить приложение', newApp)),
+    h('div', { class: 'hint' }, 'Порядок здесь — порядок на главной.'));
+  const a = apps[S.sel];
+  return page(a ? a.name || 'App' : 'Apps', h('div', { class: 'layout' }, list, a ? appEditor(a) : h('div', { class: 'muted' }, 'Нет приложений.')));
 }
 
 function newApp() {
   const name = prompt('Название приложения (латиницей, как на GitHub):');
   if (!name) return;
-  let slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (!slug) return toast('Название должно содержать латинские буквы или цифры');
   if (S.content.apps.some((a) => a.slug === slug)) return toast('Такое приложение уже есть');
   S.content.apps.push({ slug, name, year: new Date().getFullYear(), role: '', color: '#8f8cf0', repo: `${OWNER}/${slug}`, platform: 'Windows',
     description: { en: '', ru: '' }, release: { tag: '', asset: '', pattern: '' }, pad: 'blur', screens: { en: [], ru: 'same' },
     card: { screen: '', glow: '#8f8cf0' }, hidden: true, _new: true });
   S.sel = S.content.apps.length - 1; render();
-  toast('Приложение добавлено скрытым. Заполните поля и снимите «Скрыть», когда будет готово.');
+  toast('Добавлено скрытым. Заполните и снимите «Скрыть с сайта»');
 }
 
 function appEditor(a) {
   const isNew = !!a._new;
-  const rerender = () => render();
-  const basics = h('div', { class: 'card' }, h('h2', {}, 'Основное'),
+  const basics = block('Основное', null,
     h('div', { class: 'grid3' },
-      field('Название', text(a, 'name', { on: refreshPreview })),
+      field('Название', text(a, 'name', { on: () => { refreshPreview(); const t = document.querySelector('.title'); if (t) t.textContent = a.name || 'App'; } })),
       field('Адрес страницы', isNew ? text(a, 'slug') : h('input', { type: 'text', value: '/work/' + a.slug, disabled: true }), isNew ? 'латиница, цифры, дефис' : 'не меняется, чтобы не ломать ссылки'),
-      field('Тип (по-английски)', text(a, 'role', { ph: 'Voice chat' }))),
-    h('div', { class: 'grid3', style: 'margin-top:14px' },
+      field('Тип, по-английски', text(a, 'role', { ph: 'Voice chat' })),
       field('Репозиторий на GitHub', text(a, 'repo', { ph: 'ekshenXV/app' })),
-      field('Платформа', text(a, 'platform', { ph: 'Windows' }), 'кнопка: «Download for …»'),
-      field('Цвет страницы', h('div', { class: 'row' }, h('span', { class: 'auto' }, color(a, 'color')), h('span', { class: 'hint' }, 'оттенок фона на странице приложения')))),
-    h('label', { class: 'check' }, (() => { const c = h('input', { type: 'checkbox', checked: !!a.hidden }); c.addEventListener('change', () => { a.hidden = c.checked; rerender(); }); return c; })(),
-      'Скрыть с сайта'),
-    h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { class: 'danger auto', onclick: () => {
-      if (!confirm(`Удалить «${a.name}» с сайта? Это можно отменить, пока не нажали «Сохранить».`)) return;
-      S.content.apps.splice(S.content.apps.indexOf(a), 1); S.sel = 0; render(); } }, 'Удалить приложение')));
+      field('Платформа', text(a, 'platform', { ph: 'Windows' }), 'на кнопке: Download for …'),
+      field('Цвет страницы', h('div', { class: 'row' }, color(a, 'color')), 'оттенок сцены на странице приложения')),
+    h('div', { class: 'row mt' },
+      check('Скрыть с сайта', !!a.hidden, (v) => { a.hidden = v; render(); }),
+      h('span', { style: 'margin-left:auto' }, txt('Удалить приложение', () => {
+        if (!confirm(`Удалить «${a.name}» с сайта? Можно отменить, пока не нажали «Сохранить».`)) return;
+        S.content.apps.splice(S.content.apps.indexOf(a), 1); S.sel = 0; render(); }, { danger: true }))));
 
-  const texts = h('div', { class: 'card' }, h('h2', {}, 'Описание'),
+  const texts = block('Описание', 'под названием на странице приложения',
     h('div', { class: 'grid2' }, field('English', text(a.description, 'en', { area: true })), field('Русский', text(a.description, 'ru', { area: true }))));
 
   const assetsBox = h('div', { class: 'assets' });
-  const rel = h('div', { class: 'card' }, h('h2', {}, 'Скачивание', h('small', {}, 'ссылка обновляется сама после нового релиза на GitHub')),
+  const rel = block('Скачивание', 'ссылка обновляется сама после нового релиза на GitHub',
     h('div', { class: 'grid3' },
       field('Версия на сайте', h('input', { type: 'text', value: a.release.tag || '—', disabled: true })),
       field('Файл', h('input', { type: 'text', value: a.release.asset || '—', disabled: true })),
       field('Правило выбора файла', text(a.release, 'pattern', { ph: '^App-.*\\.exe$' }), 'по нему берётся файл из каждого нового релиза')),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'auto', onclick: async () => {
+    h('div', { class: 'mt' }, pill('Выбрать файл из последнего релиза', async () => {
       assetsBox.replaceChildren(h('span', { class: 'muted' }, 'Смотрю последний релиз…'));
       try {
         const r = await gh(`/repos/${a.repo}/releases/latest`);
         const files = (r.assets || []).filter((x) => !/\.(json|txt|sha256|sig|asc)$/i.test(x.name));
         if (!files.length) return assetsBox.replaceChildren(h('span', { class: 'err' }, `В релизе ${r.tag_name} нет файлов.`));
-        assetsBox.replaceChildren(h('span', { class: 'muted' }, `Релиз ${r.tag_name}. Какой файл скачивать по кнопке?`),
-          ...files.map((x) => h('button', { onclick: () => {
+        assetsBox.replaceChildren(h('span', { class: 'label' }, `Релиз ${r.tag_name}. Какой файл скачивать по кнопке?`),
+          ...files.map((x) => h('button', { class: 'txt on', onclick: () => {
             a.release = { tag: r.tag_name, asset: x.name, pattern: patternFor(x.name, r.tag_name) };
-            toast(`Файл: ${x.name}`); render(); } }, `${x.name} · ${(x.size / 1048576).toFixed(1)} МБ`)));
+            toast(`Файл: ${x.name}`); render(); } }, `${x.name}  ·  ${(x.size / 1048576).toFixed(1)} МБ`)));
       } catch (e) { assetsBox.replaceChildren(h('span', { class: 'err' }, e.status === 404 ? 'У репозитория нет релизов (или неверное имя).' : e.message)); }
-    } }, 'Выбрать файл из последнего релиза')), assetsBox);
+    }, { small: true, icon: 'down' })), assetsBox);
 
-  const shots = h('div', { class: 'card' }, h('h2', {}, 'Скриншоты', h('small', {}, 'показываются в карусели на странице приложения')),
+  const padSel = h('select', {}, h('option', { value: 'blur' }, 'размытой копией скриншота'), h('option', { value: 'smear' }, 'продолжением цвета краёв — для плоских окон'));
+  padSel.value = a.pad || 'blur'; padSel.addEventListener('change', () => { a.pad = padSel.value; changed(); });
+  const shots = block('Скриншоты', 'карусель на странице приложения',
     shotList(a, 'en', 'English'),
-    h('label', { class: 'check' }, (() => {
-      const c = h('input', { type: 'checkbox', checked: a.screens.ru === 'same' });
-      c.addEventListener('change', () => { a.screens.ru = c.checked ? 'same' : [...a.screens.en]; render(); }); return c; })(),
-      'Для русской версии те же скриншоты'),
-    a.screens.ru === 'same' ? null : shotList(a, 'ru', 'Русский'),
-    h('div', { style: 'margin-top:12px;max-width:420px' }, field('Если пропорции скриншота не совпадают с каруселью, края дополняются',
-      (() => { const s = h('select', {}, h('option', { value: 'blur' }, 'размытой копией скриншота'), h('option', { value: 'smear' }, 'продолжением цвета краёв (для плоских окон)'));
-        s.value = a.pad || 'blur'; s.addEventListener('change', () => { a.pad = s.value; changed(); }); return s; })())));
+    h('div', { class: 'mt' }, check('Для русской версии те же скриншоты', a.screens.ru === 'same', (v) => { a.screens.ru = v ? 'same' : [...a.screens.en]; render(); })),
+    a.screens.ru === 'same' ? null : h('div', { class: 'mt' }, shotList(a, 'ru', 'Русский')),
+    h('div', { class: 'mt', style: 'max-width:56rem' }, field('Если пропорции не совпадают с каруселью, края дополняются', padSel)));
 
-  return h('div', { class: 'editor fade-in' }, basics, texts, rel, shots, cardEditor(a));
+  return h('div', { class: 'editor' }, basics, texts, rel, shots, cardEditor(a));
 }
 
 function patternFor(asset, tag) {
@@ -266,13 +279,13 @@ function patternFor(asset, tag) {
 function shotList(a, lang, title) {
   const arr = a.screens[lang];
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; render(); };
-  return h('div', { style: 'margin-top:6px' }, h('label', {}, title),
+  return h('div', {}, h('div', { class: 'label' }, title),
     h('div', { class: 'shots' },
-      arr.map((p, i) => h('div', { class: 'shot' }, img(p), h('span', { class: 'badge' }, String(i + 1)),
-        h('div', { class: 'bar' },
-          h('span', {}, h('button', { onclick: () => move(i, -1), title: 'Раньше' }, '←'), ' ', h('button', { onclick: () => move(i, 1), title: 'Позже' }, '→')),
-          h('button', { class: 'danger', title: 'Убрать', onclick: () => { arr.splice(i, 1); render(); } }, '✕')))),
-      h('div', { class: 'add', onclick: async () => {
+      arr.map((p, i) => h('div', { class: 'shot' }, img(p),
+        h('div', { class: 'bar' }, h('span', { class: 'n' }, String(i + 1).padStart(2, '0')),
+          txt('←', () => move(i, -1), { title: 'Раньше', disabled: i === 0 }), txt('→', () => move(i, 1), { title: 'Позже', disabled: i === arr.length - 1 }),
+          txt('Убрать', () => { arr.splice(i, 1); render(); }, { danger: true })))),
+      h('button', { class: 'add', onclick: async () => {
         try { for (const f of await pickFiles(true)) arr.push(await addUpload(f, a.slug)); render(); } catch (e) { toast(e.message); }
       } }, '+ Добавить')));
 }
@@ -282,29 +295,34 @@ function cardEditor(a) {
   const c = a.card;
   const own = !!c.image;
   const all = [...a.screens.en, ...(Array.isArray(a.screens.ru) ? a.screens.ru.filter((p) => !a.screens.en.includes(p)) : [])];
-  const mode = h('div', { class: 'row', style: 'margin-bottom:14px' },
-    h('label', { class: 'check auto' }, (() => { const r = h('input', { type: 'radio', name: 'cm', checked: !own }); r.addEventListener('change', () => { delete c.image; c.screen = c.screen || all[0] || ''; render(); }); return r; })(), 'Сделать из скриншота'),
-    h('label', { class: 'check auto' }, (() => { const r = h('input', { type: 'radio', name: 'cm', checked: own }); r.addEventListener('change', async () => {
-      const [f] = await pickFiles(false); if (!f) return render();
-      try { c.image = await addUpload(f, a.slug); render(); } catch (e) { toast(e.message); render(); } }); return r; })(), 'Своя картинка'));
+  const upload = async () => { const [f] = await pickFiles(false); if (!f) return render(); try { c.image = await addUpload(f, a.slug); } catch (e) { toast(e.message); } render(); };
+  const mode = h('div', { class: 'row', style: 'margin-bottom:3.2rem' },
+    check('Сделать из скриншота', !own, () => { delete c.image; c.screen = c.screen || all[0] || ''; render(); }, 'radio', 'cm'),
+    check('Своя картинка', own, upload, 'radio', 'cm'));
   let body;
   if (own) {
-    body = h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { class: 'preview auto' }, img(c.image)),
-      h('div', {}, h('div', { class: 'hint' }, 'Картинка подгоняется под 1080×666 (обрезка по краям, если пропорции другие).'),
-        h('button', { style: 'margin-top:10px', onclick: async () => { const [f] = await pickFiles(false); if (f) try { c.image = await addUpload(f, a.slug); render(); } catch (e) { toast(e.message); } } }, 'Заменить картинку')));
+    body = h('div', { class: 'cardrow' }, h('div', { class: 'preview' }, img(c.image)),
+      h('div', {}, h('div', { class: 'hint', style: 'margin-top:0' }, 'Подгоняется под 1080×666: если пропорции другие, края обрезаются.'),
+        h('div', { class: 'mt' }, pill('Заменить картинку', upload, { small: true }))));
   } else {
     body = h('div', {},
-      h('div', { class: 'row', style: 'align-items:flex-start;gap:20px' },
-        h('div', { class: 'preview auto', id: 'cardPreview' }, h('iframe', { src: '/admin/card.html', title: 'Превью карточки', tabIndex: -1, onload: refreshPreview })),
-        h('div', {}, field('Цвет свечения', h('div', { class: 'row' }, h('span', { class: 'auto' }, color(c, 'glow', refreshPreview)))),
-          h('div', { style: 'margin-top:14px' }, field('Подпись под названием', text(c, 'meta', { ph: 'Windows', on: refreshPreview }))),
-          h('div', { class: 'hint', style: 'margin-top:14px' }, 'Название берётся из поля «Название». Ниже выберите скриншот для окна.'))),
-      h('label', { style: 'margin-top:16px' }, 'Скриншот в карточке'),
+      h('div', { class: 'cardrow' },
+        h('div', { class: 'preview', id: 'cardPreview' }, h('iframe', { src: '/admin/card.html', title: 'Превью карточки', tabIndex: -1, onload: () => { fitPreview(); refreshPreview(); } })),
+        h('div', {},
+          field('Цвет свечения', h('div', { class: 'row' }, color(c, 'glow', refreshPreview))),
+          h('div', { class: 'mt' }, field('Подпись под названием', text(c, 'meta', { ph: 'Windows', on: refreshPreview }))),
+          h('div', { class: 'hint mt' }, 'Название берётся из поля «Название». Скриншот для окна — ниже.'))),
+      h('div', { class: 'label mt' }, 'Скриншот в карточке'),
       all.length ? h('div', { class: 'shots' }, all.map((p) => h('div', { class: 'shot pick' + (p === c.screen ? ' sel' : ''), onclick: () => { c.screen = p; render(); } }, img(p))))
         : h('div', { class: 'muted' }, 'Сначала добавьте скриншоты.'));
   }
-  return h('div', { class: 'card' }, h('h2', {}, 'Карточка на главной'), mode, body);
+  return block('Карточка на главной', null, mode, body);
 }
+function fitPreview() {
+  const box = document.getElementById('cardPreview'); if (!box) return;
+  const f = box.querySelector('iframe'); if (f) f.style.transform = `scale(${box.clientWidth / 1080})`;
+}
+window.addEventListener('resize', fitPreview);
 function refreshPreview() {
   const f = document.querySelector('#cardPreview iframe');
   const a = S.content && S.content.apps[S.sel];
@@ -315,12 +333,13 @@ function refreshPreview() {
 
 function renderHome() {
   const hm = S.content.site.home;
-  return h('div', { class: 'layout fade-in', style: 'grid-template-columns:1fr' }, h('div', { class: 'editor' },
-    h('div', { class: 'card' }, h('h2', {}, 'Главная страница', h('small', {}, 'заголовок вкладки и описание для поисковиков и ссылок')),
-      h('div', { class: 'grid2' }, field('Заголовок (English)', text(hm.title, 'en')), field('Заголовок (Русский)', text(hm.title, 'ru'))),
-      h('div', { class: 'grid2', style: 'margin-top:14px' }, field('Описание (English)', text(hm.description, 'en', { area: true })), field('Описание (Русский)', text(hm.description, 'ru', { area: true })))),
-    h('div', { class: 'card' }, h('h2', {}, 'Профиль'),
-      h('div', { class: 'grid2' }, field('Ссылка на GitHub', text(S.content.site, 'github')), field('Подпись ссылки', text(S.content.site, 'handle'))))));
+  return page('Home',
+    block('Главная страница', 'заголовок вкладки и описание для поисковиков и ссылок',
+      h('div', { class: 'grid2' },
+        field('Заголовок, English', text(hm.title, 'en')), field('Заголовок, русский', text(hm.title, 'ru')),
+        field('Описание, English', text(hm.description, 'en', { area: true })), field('Описание, русский', text(hm.description, 'ru', { area: true })))),
+    block('Профиль', 'ссылка внизу страниц',
+      h('div', { class: 'grid2' }, field('Ссылка на GitHub', text(S.content.site, 'github')), field('Подпись ссылки', text(S.content.site, 'handle')))));
 }
 
 async function refreshLatest() {
@@ -330,34 +349,35 @@ async function refreshLatest() {
   if (S.tab === 'releases') render();
 }
 function renderReleases() {
-  const runs = h('div', {}, h('span', { class: 'muted' }, 'Загружаю…'));
+  const runs = h('div', { class: 'rows' }, h('span', { class: 'muted' }, 'Загружаю…'));
   gh(`/repos/${REPO}/actions/workflows/pages.yml/runs?per_page=6`).then((r) => {
-    runs.replaceChildren(h('table', {}, h('tr', {}, h('th', {}, 'Когда'), h('th', {}, 'Что'), h('th', {}, 'Итог')),
-      r.workflow_runs.map((w) => h('tr', {}, h('td', {}, new Date(w.created_at).toLocaleString('ru-RU')),
-        h('td', {}, w.event === 'schedule' ? 'Проверка по расписанию' : w.event === 'workflow_dispatch' ? 'Проверка вручную' : (w.display_title || 'Изменение')),
-        h('td', {}, runPill(w), ' ', h('a', { href: w.html_url, target: '_blank', rel: 'noopener', style: 'color:var(--muted);font-size:12px' }, 'подробно'))))));
+    runs.replaceChildren(h('div', { class: 'r h' }, h('span', {}, 'Когда'), h('span', {}, 'Что'), h('span', {}), h('span', {}, 'Итог'), h('span', {})),
+      ...r.workflow_runs.map((w) => h('div', { class: 'r' }, h('span', {}, new Date(w.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })),
+        h('span', { style: 'grid-column:span 2' }, w.event === 'schedule' ? 'Проверка по расписанию' : w.event === 'workflow_dispatch' ? 'Проверка вручную' : (w.display_title || 'Изменение')),
+        runState(w), h('a', { href: w.html_url, target: '_blank', rel: 'noopener' }, 'Подробно ', icon('out')))));
   }).catch((e) => runs.replaceChildren(h('span', { class: 'err' }, e.message)));
-  const check = h('button', { class: 'primary auto', onclick: async () => {
+  const check = pill('Проверить релизы и обновить сейчас', async () => {
     check.disabled = true;
     try { await gh(`/repos/${REPO}/actions/workflows/pages.yml/dispatches`, { method: 'POST', body: { ref: BRANCH } }); toast('Проверка запущена, займёт пару минут'); setTimeout(render, 4000); }
     catch (e) { toast(e.status === 403 ? 'Ключу не хватает права Actions: Read and write' : e.message); check.disabled = false; }
-  } }, 'Проверить релизы и обновить сейчас');
-  return h('div', { class: 'layout fade-in', style: 'grid-template-columns:1fr' }, h('div', { class: 'editor' },
-    h('div', { class: 'card' }, h('h2', {}, 'Версии', h('small', {}, 'GitHub проверяет новые релизы сам каждые 15 минут')),
-      h('table', {}, h('tr', {}, h('th', {}, 'Приложение'), h('th', {}, 'На сайте'), h('th', {}, 'Последний релиз на GitHub'), h('th', {}, '')),
+  });
+  return page('Releases',
+    block('Версии', 'GitHub сам проверяет новые релизы каждые 15 минут',
+      h('div', { class: 'rows' }, h('div', { class: 'r h' }, h('span', {}, 'Приложение'), h('span', {}, 'На сайте'), h('span', {}, 'Последний релиз'), h('span', {}, 'Состояние'), h('span', {})),
         S.content.apps.map((a) => {
           const l = S.latest[a.slug];
-          return h('tr', {}, h('td', {}, a.name), h('td', {}, a.release.tag || '—'), h('td', {}, l === undefined ? '…' : l || 'нет релизов'),
-            h('td', {}, l === undefined ? null : !l ? h('span', { class: 'pill bad' }, 'нет релизов') : l === a.release.tag ? h('span', { class: 'pill ok' }, 'актуально') : h('span', { class: 'pill wait' }, 'обновится автоматически')));
+          return h('div', { class: 'r' }, h('span', {}, a.name), h('span', {}, a.release.tag || '—'), h('span', {}, l === undefined ? '…' : l || '—'),
+            l === undefined ? h('span', {}) : !l ? h('span', { class: 'state bad' }, 'нет релизов') : l === a.release.tag ? h('span', { class: 'state ok' }, 'актуально') : h('span', { class: 'state wait' }, 'обновится само'),
+            h('a', { href: `https://github.com/${a.repo}/releases`, target: '_blank', rel: 'noopener' }, 'Релизы ', icon('out')));
         })),
-      h('div', { class: 'row', style: 'margin-top:16px' }, check)),
-    h('div', { class: 'card' }, h('h2', {}, 'Последние публикации'), runs)));
+      h('div', { class: 'mt' }, check)),
+    block('Последние публикации', null, runs));
 }
-function runPill(w) {
-  if (w.status !== 'completed') return h('span', { class: 'pill wait' }, 'идёт');
-  if (w.conclusion === 'success') return h('span', { class: 'pill ok' }, 'готово');
-  if (w.conclusion === 'skipped') return h('span', { class: 'pill' }, 'без изменений');
-  return h('span', { class: 'pill bad' }, 'ошибка');
+function runState(w) {
+  if (w.status !== 'completed') return h('span', { class: 'state wait' }, 'идёт');
+  if (w.conclusion === 'success') return h('span', { class: 'state ok' }, 'готово');
+  if (w.conclusion === 'skipped') return h('span', { class: 'state wait' }, 'без изменений');
+  return h('span', { class: 'state bad' }, 'ошибка');
 }
 
 // ---------- validation (same rules as the build, so a save can never break the site)

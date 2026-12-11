@@ -13,19 +13,18 @@
 <body>
 <header class="top">
   <a class="logo" href="/" target="_blank" rel="noopener">ekshenXV</a>
-  <span class="tag">Админ-панель</span>
   <nav class="tabs" id="tabs" hidden>
-    <button data-tab="apps" class="on">Приложения</button>
-    <button data-tab="home">Главная</button>
-    <button data-tab="releases">Версии</button>
+    <button class="txt on" data-tab="apps">Приложения</button>
+    <button class="txt" data-tab="home">Главная</button>
+    <button class="txt" data-tab="releases">Версии</button>
   </nav>
   <div class="right" id="right" hidden>
     <span class="status" id="status"></span>
-    <button class="primary" id="save" disabled>Сохранить и опубликовать</button>
-    <button class="ghost" id="logout">Выйти</button>
+    <button class="pill small" id="save" disabled>Сохранить и опубликовать</button>
+    <button class="txt" id="logout">Выйти</button>
   </div>
 </header>
-<main id="main"><p class="muted pad">Загрузка…</p></main>
+<main id="main"></main>
 <div class="toast" id="toast" hidden></div>
 <script src="admin.js"></script>
 </body>
