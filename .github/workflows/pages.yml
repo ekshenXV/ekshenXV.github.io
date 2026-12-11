@@ -57,6 +57,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Restore generated media
+        uses: actions/cache@v4
+        with:
+          path: .media-cache
+          key: media-${{ hashFiles('media-src/**', 'static/admin/card.html', 'scripts/media.js', 'content/site.json') }}
+          restore-keys: media-
+      - name: Install ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: Build
         run: node build.js _site --prod
       - uses: actions/upload-pages-artifact@v3

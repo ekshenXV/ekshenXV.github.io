@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="noindex, nofollow" name="robots"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src https://api.github.com; frame-src 'self'; base-uri 'none'; form-action 'none'"/>
+<meta content="no-referrer" name="referrer"/>
+<title>Админ-панель | ekshenXV</title>
+<link href="/favicon.svg" rel="icon" type="image/svg+xml"/>
+<link href="admin.css" rel="stylesheet"/>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/" target="_blank" rel="noopener">ekshenXV</a>
+  <span class="tag">Админ-панель</span>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="apps" class="on">Приложения</button>
+    <button data-tab="home">Главная</button>
+    <button data-tab="releases">Версии</button>
+  </nav>
+  <div class="right" id="right" hidden>
+    <span class="status" id="status"></span>
+    <button class="primary" id="save" disabled>Сохранить и опубликовать</button>
+    <button class="ghost" id="logout">Выйти</button>
+  </div>
+</header>
+<main id="main"><p class="muted pad">Загрузка…</p></main>
+<div class="toast" id="toast" hidden></div>
+<script src="admin.js"></script>
+</body>
+</html>

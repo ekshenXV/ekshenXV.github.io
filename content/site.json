@@ -34,21 +34,19 @@
         "asset": "Mira-1.1.121-win-x64-portable.exe",
         "pattern": "^Mira-.*-win-x64-portable\\.exe$"
       },
-      "card": "/media/work/mira/featured.webp",
-      "hover": "/media/work/mira/featured.mp4",
       "screens": {
         "en": [
-          "/media/work/mira/1.mp4",
-          "/media/work/mira/2.mp4",
-          "/media/work/mira/3.mp4",
-          "/media/work/mira/4.mp4"
+          "media-src/mira/1.webp",
+          "media-src/mira/2.webp",
+          "media-src/mira/3.webp",
+          "media-src/mira/4.webp"
         ],
-        "ru": [
-          "/media/work/mira/1.mp4",
-          "/media/work/mira/2.mp4",
-          "/media/work/mira/3.mp4",
-          "/media/work/mira/4.mp4"
-        ]
+        "ru": "same"
+      },
+      "pad": "blur",
+      "card": {
+        "screen": "media-src/mira/1.webp",
+        "glow": "#8f8cf0"
       }
     },
     {
@@ -68,21 +66,24 @@
         "asset": "SonaDesk.zip",
         "pattern": "^SonaDesk\\.zip$"
       },
-      "card": "/media/work/sonadesk/featured.webp",
-      "hover": "/media/work/sonadesk/featured.mp4",
       "screens": {
         "en": [
-          "/media/work/sonadesk/1.mp4",
-          "/media/work/sonadesk/2.mp4",
-          "/media/work/sonadesk/3.mp4",
-          "/media/work/sonadesk/4.mp4"
+          "media-src/sonadesk/en/1.png",
+          "media-src/sonadesk/en/2.png",
+          "media-src/sonadesk/en/3.png",
+          "media-src/sonadesk/en/4.png"
         ],
         "ru": [
-          "/media/work/sonadesk/ru/1.mp4",
-          "/media/work/sonadesk/ru/2.mp4",
-          "/media/work/sonadesk/ru/3.mp4",
-          "/media/work/sonadesk/ru/4.mp4"
+          "media-src/sonadesk/ru/1.png",
+          "media-src/sonadesk/ru/2.png",
+          "media-src/sonadesk/ru/3.png",
+          "media-src/sonadesk/ru/4.png"
         ]
+      },
+      "pad": "smear",
+      "card": {
+        "screen": "media-src/sonadesk/en/1.png",
+        "glow": "#4f9cf5"
       }
     }
   ]

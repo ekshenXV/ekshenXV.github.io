@@ -18,8 +18,9 @@ if (!out) throw new Error('usage: node build.js <out-dir> [--prod]');
 
 const data = JSON.parse(fs.readFileSync(path.join(here, 'content', 'site.json'), 'utf8'));
 const layout = fs.readFileSync(path.join(here, 'templates', 'layout.html'), 'utf8');
-const { site, apps } = data;
+const { site } = data;
 const LANGS = ['en', 'ru'];
+let apps = data.apps.filter((a) => !a.hidden); // replaced below by the same apps with built media URLs
 
 const T = {
   en: { locale: 'en_US', skip: 'Skip to content', nav: 'Language', release: 'Release', source: 'Source', builds: 'Builds',
@@ -34,14 +35,14 @@ const pre = (lang) => (lang === 'en' ? '' : '/' + lang);
 // --- checks: a broken content file must never reach the live site
 const slugs = new Set();
 for (const a of apps) {
-  for (const k of ['slug', 'name', 'color', 'repo', 'platform', 'card', 'hover']) if (!a[k]) throw new Error(`app ${a.slug || '?'}: missing ${k}`);
+  for (const k of ['slug', 'name', 'color', 'repo', 'platform']) if (!a[k]) throw new Error(`app ${a.slug || '?'}: missing ${k}`);
   if (!/^[a-z0-9-]+$/.test(a.slug)) throw new Error(`bad slug ${a.slug}`);
   if (slugs.has(a.slug)) throw new Error(`duplicate slug ${a.slug}`);
   slugs.add(a.slug);
-  for (const l of LANGS) {
-    if (!a.description?.[l]) throw new Error(`${a.slug}: missing ${l} description`);
-    if (!a.screens?.[l]?.length) throw new Error(`${a.slug}: no ${l} screenshots`);
-  }
+  for (const l of LANGS) if (!a.description?.[l]) throw new Error(`${a.slug}: missing ${l} description`);
+  if (!a.screens?.en?.length) throw new Error(`${a.slug}: no screenshots`);
+  if (a.screens.ru !== 'same' && !a.screens.ru?.length) throw new Error(`${a.slug}: no RU screenshots (use "same" to reuse EN)`);
+  if (!a.card?.screen && !a.card?.image) throw new Error(`${a.slug}: card needs a screenshot or an image`);
   if (!a.release?.tag || !a.release?.asset) throw new Error(`${a.slug}: missing release`);
 }
 if (!apps.length) throw new Error('no apps');
@@ -115,33 +116,25 @@ function work(a, i, lang) {
 function contentModule() {
   const projects = {};
   for (const a of apps) {
-    const ruOwn = a.screens.ru.some((s, k) => s !== a.screens.en[k]) || a.screens.ru.length !== a.screens.en.length;
     projects[a.slug] = {
       title: a.name, slug: a.slug, year: a.year, role: a.role, url: `https://github.com/${a.repo}`,
       description: a.description.en, image: a.card, video: a.hover, media: a.screens.en,
       darkColor: a.color, lightColor: a.color,
-      ...(ruOwn ? { thumbsRu: a.screens.ru.length } : {}),
+      thumbs: a.screens.en.length,
+      ...(a.ruOwn ? { thumbsRu: a.screens.ru.length } : {}),
     };
   }
   return 'export const c = ' + JSON.stringify({ rafi: { info: '/media/info.webp' }, projects }, null, 2) + ';\n';
 }
 
-// --- check that every file the pages point at exists
-const st = path.join(here, 'static');
-const need = new Set();
-for (const a of apps) {
-  need.add(a.card); need.add(a.hover);
-  for (const l of LANGS) for (const s of a.screens[l]) need.add(s);
-  for (let k = 1; k <= 5; k++) need.add(`/thumbs/${a.slug}/${k}.jpg`);
-  if (a.screens.ru.some((s, k) => s !== a.screens.en[k])) for (let k = 1; k <= a.screens.ru.length; k++) need.add(`/thumbs/ru/${a.slug}/${k}.jpg`);
-}
-const missing = [...need].filter((u) => !fs.existsSync(path.join(st, u)));
-if (missing.length) throw new Error('missing files:\n  ' + missing.join('\n  '));
-
 // --- write
+const st = path.join(here, 'static');
 fs.mkdirSync(out, { recursive: true });
 for (const e of fs.readdirSync(out)) if (e !== '.git') fs.rmSync(path.join(out, e), { recursive: true, force: true });
 fs.cpSync(st, out, { recursive: true });
+const media = require('./scripts/media.js').buildMedia(apps, out);
+apps = apps.map((a) => ({ ...a, card: media[a.slug].card, hover: media[a.slug].hover, ruOwn: media[a.slug].ruOwn,
+  screens: { en: media[a.slug].en, ru: media[a.slug].ru } }));
 const write = (rel, s) => { const f = path.join(out, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
 for (const l of LANGS) {
   write(path.join(pre(l), 'index.html'), home(l));
@@ -158,7 +151,7 @@ if (prod) {
     return s.replace(from, to);
   };
   const pages = (dir, rel = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.name === '.git' ? [] : e.isDirectory() ? pages(path.join(dir, e.name), rel + e.name + '/') : e.name === 'index.html' ? [rel] : []);
+    e.name === '.git' || (rel === '' && e.name === 'admin') ? [] : e.isDirectory() ? pages(path.join(dir, e.name), rel + e.name + '/') : e.name === 'index.html' ? [rel] : []);
   for (const rel of pages(out)) {
     const f = path.join(out, rel, 'index.html');
     let s = fs.readFileSync(f, 'utf8');
